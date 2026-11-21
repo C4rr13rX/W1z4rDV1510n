@@ -4343,6 +4343,19 @@ impl Pool {
         vecs + hash_table_bytes::<NeuronId, Vec<NeuronRef>>(self.atom_fanout_overflow.capacity())
     }
 
+    /// Read a full resident or paged neuron without waking its pool slot.
+    pub fn neuron_body_snapshot(&self, id: NeuronId) -> Option<Neuron> {
+        if !self.is_evicted(id) && !self.shape_only_residents.contains(&id) {
+            if let Some(neuron) = self.get(id) {
+                return Some(neuron.clone());
+            }
+        }
+        let store = self.wbrain_store.as_ref()?;
+        let neuron = store.get(id)?;
+        store.release_cached(id);
+        Some(neuron)
+    }
+
     pub fn get(&self, id: NeuronId) -> Option<&Neuron> {
         self.neurons.get(id as usize)
     }
