@@ -1173,6 +1173,9 @@ pub struct Brain {
     derivation_stats: DerivationStats,
     /// Posting-cap saturation, per key kind. See [`PostingCapCounters`].
     posting_caps: PostingCapCounters,
+    /// Lazily initialized multidimensional sensory manifold (`None` until first use
+    /// so non-sensory brains pay zero heap allocation).
+    sensory_manifold: Option<Box<crate::sensory_manifold::SensoryManifold>>,
 }
 
 /// What [`Brain::derive_by_substitution_profiled`] cost, cumulative.
@@ -1745,7 +1748,25 @@ impl Brain {
             trained_episode_bindings: ahash::AHashMap::new(),
             derivation_stats: DerivationStats::default(),
             posting_caps: PostingCapCounters::default(),
+            sensory_manifold: None,
         }
+    }
+
+    pub fn sensory_manifold(&self) -> Option<&crate::sensory_manifold::SensoryManifold> {
+        self.sensory_manifold.as_deref()
+    }
+
+    pub fn sensory_manifold_mut(&mut self) -> &mut crate::sensory_manifold::SensoryManifold {
+        self.sensory_manifold
+            .get_or_insert_with(|| Box::new(crate::sensory_manifold::SensoryManifold::default()))
+    }
+
+    pub(crate) fn wbrain_file_clone(&self) -> Option<std::sync::Arc<crate::store::WbrainFile>> {
+        self.wbrain_file.clone()
+    }
+
+    pub fn wbrain_file(&self) -> Option<&std::sync::Arc<crate::store::WbrainFile>> {
+        self.wbrain_file.as_ref()
     }
 
     /// Resolve and install deployment feedback wiring for this brain.
@@ -4085,12 +4106,57 @@ impl Brain {
     }
 
     fn goal_paged_binding_routes(&self, query: &Pool, sequence: &[NeuronId]) -> Vec<NeuronId> {
-        let mut seen_atoms = ahash::AHashSet::new();
-        let mut current: Option<Vec<NeuronId>> = None;
+        let mut seen_atoms = ahash::AHashSet::with_capacity(sequence.len());
+        let mut unique_atoms = Vec::with_capacity(sequence.len());
         for &neuron_id in sequence {
-            if !seen_atoms.insert(neuron_id) {
-                continue;
+            if seen_atoms.insert(neuron_id) {
+                unique_atoms.push(neuron_id);
             }
+        }
+        // When all unique atoms have resident positive route counts, set
+        // intersection is order-independent: intersecting rarest-first shrinks
+        // `active` to 0..~few candidates on the first 2-3 atoms instead of
+        // allocating and sorting corpus-wide hub lists ('r', ' ', '?') first.
+        if unique_atoms.len() > 1 {
+            let mut sized = Vec::with_capacity(unique_atoms.len());
+            let mut all_positive_resident = true;
+            for &atom in &unique_atoms {
+                match query.resident_binding_route_count(atom, self.binding_pool_id) {
+                    Some(c) if c > 0 => sized.push((c, atom)),
+                    _ => {
+                        all_positive_resident = false;
+                        break;
+                    }
+                }
+            }
+            if all_positive_resident {
+                sized.sort_unstable();
+                let mut active = query.binding_routes_from(sized[0].1, self.binding_pool_id);
+                if !active.is_sorted() {
+                    active.sort_unstable();
+                }
+                for &(route_count, atom) in &sized[1..] {
+                    if active.is_empty() {
+                        break;
+                    }
+                    if active.len() <= 4 && route_count > 64 {
+                        active.retain(|&id| {
+                            query.atom_reaches(atom, NeuronRef::new(self.binding_pool_id, id))
+                        });
+                    } else {
+                        let mut routes = query.binding_routes_from(atom, self.binding_pool_id);
+                        if !routes.is_sorted() {
+                            routes.sort_unstable();
+                        }
+                        active.retain(|id| routes.binary_search(id).is_ok());
+                    }
+                }
+                return active;
+            }
+        }
+
+        let mut current: Option<Vec<NeuronId>> = None;
+        for neuron_id in unique_atoms {
             let mut routes = query.binding_routes_from(neuron_id, self.binding_pool_id);
             if routes.is_empty() {
                 if current.is_some() {
@@ -4136,7 +4202,37 @@ impl Brain {
         let Some(query_handle) = self.fabric.pool(query_pool) else {
             return Vec::new();
         };
-        let (firing, sequence, terminal_routes, goal_routes) = {
+        let sequence = query_handle.read().last_observed_sequence().to_vec();
+        let exact = match target_pool.filter(|_| !sequence.is_empty()) {
+            Some(target_pool) => {
+                self.binding_sequence_postings(query_pool, target_pool, &sequence)
+            }
+            None => Vec::new(),
+        };
+        if self.wbrain_file.is_some() && !exact.is_empty() {
+            let mut ids: Vec<NeuronId> = exact
+                .into_iter()
+                .take(MAX_ROUTED_BINDING_CANDIDATES)
+                .collect();
+            if let Some(binding_handle) = self.fabric.pool(self.binding_pool_id) {
+                let mut bindings = binding_handle.write();
+                ids.retain(|binding_id| match bindings.ensure_loaded(*binding_id) {
+                    Ok(()) => true,
+                    Err(error) => {
+                        tracing::warn!(
+                            "binding page-in failed for routed neuron {}: {}",
+                            binding_id,
+                            error
+                        );
+                        false
+                    }
+                });
+            } else {
+                ids.clear();
+            }
+            return ids;
+        }
+        let (firing, terminal_routes, goal_routes) = {
             let query = query_handle.read();
             let firing: Vec<NeuronId> = query.currently_firing().collect();
             let mut terminal_routes = Vec::new();
@@ -4151,9 +4247,12 @@ impl Brain {
                     );
                 }
             }
-            let sequence = query.last_observed_sequence().to_vec();
-            let goal_routes = self.goal_paged_binding_routes(&query, &sequence);
-            (firing, sequence, terminal_routes, goal_routes)
+            let goal_routes = if exact.is_empty() {
+                self.goal_paged_binding_routes(&query, &sequence)
+            } else {
+                Vec::new()
+            };
+            (firing, terminal_routes, goal_routes)
         };
 
         let mut candidates = AHashMap::new();
@@ -4163,6 +4262,29 @@ impl Brain {
                 &mut candidates,
                 self.binding_feature_postings(query_pool, neuron_id),
             );
+        }
+        if !exact.is_empty() {
+            let mut ids: Vec<NeuronId> = exact
+                .into_iter()
+                .take(MAX_ROUTED_BINDING_CANDIDATES)
+                .collect();
+            if let Some(binding_handle) = self.fabric.pool(self.binding_pool_id) {
+                let mut bindings = binding_handle.write();
+                ids.retain(|binding_id| match bindings.ensure_loaded(*binding_id) {
+                    Ok(()) => true,
+                    Err(error) => {
+                        tracing::warn!(
+                            "binding page-in failed for routed neuron {}: {}",
+                            binding_id,
+                            error
+                        );
+                        false
+                    }
+                });
+            } else {
+                ids.clear();
+            }
+            return ids;
         }
         if !goal_routes.is_empty() {
             let boost: u16 = if goal_routes.len() <= MAX_ROUTED_BINDING_CANDIDATES {
@@ -4175,12 +4297,6 @@ impl Brain {
                 *score = score.saturating_add(boost);
             }
         }
-        let exact = match target_pool.filter(|_| !sequence.is_empty()) {
-            Some(target_pool) => {
-                self.binding_sequence_postings(query_pool, target_pool, &sequence)
-            }
-            None => Vec::new(),
-        };
         add_binding_evidence(&mut candidates, exact.iter().copied());
 
         let mut ids = rank_bounded_binding_evidence(
@@ -5029,7 +5145,7 @@ impl Brain {
     /// awareness.  Internally now delegates to
     /// [`Self::best_binding_match_v2`] and discards the tier tag.
     pub fn best_binding_match(&self, query_pool: PoolId) -> (f32, f32) {
-        let m = self.best_binding_match_atom_tier(query_pool, None);
+        let m = self.best_binding_match_atom_tier(query_pool, None, &mut None);
         (m.precision, m.recall)
     }
 
@@ -5077,11 +5193,13 @@ impl Brain {
         query_pool: PoolId,
         target_pool: Option<PoolId>,
     ) -> BindingMatch {
-        let concept = self.best_binding_match_concept_tier(query_pool, target_pool);
+        let mut cached_candidates: Option<Vec<NeuronId>> = None;
+        let concept =
+            self.best_binding_match_concept_tier(query_pool, target_pool, &mut cached_candidates);
         if concept.tier == MatchTier::Concept {
             return concept;
         }
-        self.best_binding_match_atom_tier(query_pool, target_pool)
+        self.best_binding_match_atom_tier(query_pool, target_pool, &mut cached_candidates)
     }
 
     /// Find the best binding for the current query-pool firing state
@@ -7138,6 +7256,7 @@ impl Brain {
         &self,
         query_pool: PoolId,
         target_pool: Option<PoolId>,
+        cached_candidates: &mut Option<Vec<NeuronId>>,
     ) -> BindingMatch {
         let q_seq: Vec<NeuronId> = {
             let q = match self.fabric.pool(query_pool) {
@@ -7169,7 +7288,8 @@ impl Brain {
             Some(p) => p,
             None => return BindingMatch::NONE,
         };
-        let candidate_ids = self.routed_binding_candidates(query_pool, target_pool);
+        let candidate_ids = cached_candidates
+            .get_or_insert_with(|| self.routed_binding_candidates(query_pool, target_pool));
         let q_handle = match self.fabric.pool(query_pool) {
             Some(p) => p,
             None => return BindingMatch::NONE,
@@ -7219,6 +7339,7 @@ impl Brain {
         &self,
         query_pool: PoolId,
         target_pool: Option<PoolId>,
+        cached_candidates: &mut Option<Vec<NeuronId>>,
     ) -> BindingMatch {
         // Pre-collect:
         //   - `firing_concepts`   — concepts that are currently firing
@@ -7303,7 +7424,8 @@ impl Brain {
             Some(p) => p,
             None => return BindingMatch::NONE,
         };
-        let candidate_ids = self.routed_binding_candidates(query_pool, target_pool);
+        let candidate_ids = cached_candidates
+            .get_or_insert_with(|| self.routed_binding_candidates(query_pool, target_pool));
         let query_handle = match self.fabric.pool(query_pool) {
             Some(pool) => pool,
             None => return BindingMatch::NONE,
@@ -10391,7 +10513,7 @@ impl Brain {
     pub fn cluster_pool_neurons(&self, pool_id: PoolId) -> Option<Vec<crate::Neuron>> {
         let pool_arc = self.fabric.pool(pool_id)?;
         let pool = pool_arc.read();
-        Some(pool.iter_neurons().cloned().collect())
+        Some(pool.all_neurons_snapshot_lba())
     }
 
     /// Stage 17.9 — replay a slice of WAL events into this brain to
@@ -11068,6 +11190,7 @@ impl Brain {
             trained_episode_bindings: ahash::AHashMap::new(),
             derivation_stats: DerivationStats::default(),
             posting_caps: PostingCapCounters::default(),
+            sensory_manifold: None,
         };
         brain.rebuild_binding_sequence_index();
         (brain, missing)
@@ -11263,6 +11386,7 @@ impl Brain {
             trained_episode_bindings: ahash::AHashMap::new(),
             derivation_stats: DerivationStats::default(),
             posting_caps: PostingCapCounters::default(),
+            sensory_manifold: None,
         };
         if let Some(count) = brain.disk_scalar(FINGERPRINT_TENTATIVE_COUNT_KEY) {
             brain.tentative_binding_count_total = count as usize;

@@ -319,6 +319,21 @@ fn restore_encodings(
         encodings.insert(POOL_ACTION, leaked_encoding("act"));
         encodings.insert(POOL_TURN, leaked_encoding("turn"));
     }
+    encodings
+        .entry(w1z4rd_brain::POOL_SENSORY_SILHOUETTE)
+        .or_insert_with(|| Box::new(w1z4rd_brain::SensoryTokenAtomEncoding::new("vis_sil")));
+    encodings
+        .entry(w1z4rd_brain::POOL_SENSORY_PARTS)
+        .or_insert_with(|| Box::new(w1z4rd_brain::SensoryTokenAtomEncoding::new("vis_part")));
+    encodings
+        .entry(w1z4rd_brain::POOL_SENSORY_KINEMATICS)
+        .or_insert_with(|| Box::new(w1z4rd_brain::SensoryTokenAtomEncoding::new("kin_pace")));
+    encodings
+        .entry(w1z4rd_brain::POOL_SENSORY_CONTEXT)
+        .or_insert_with(|| Box::new(w1z4rd_brain::SensoryTokenAtomEncoding::new("ctx_meta")));
+    encodings
+        .entry(w1z4rd_brain::POOL_SENSORY_SEMANTIC)
+        .or_insert_with(|| Box::new(w1z4rd_brain::SensoryTokenAtomEncoding::new("sem_lbl")));
     Ok(encodings)
 }
 
@@ -335,7 +350,7 @@ pub fn load_or_build_brain(data_dir: &Path) -> Result<Brain> {
     // expensive full hydration and conversion before the normal idle/sleep
     // transition can serialize neurons independently.  Existing checkpoints
     // retain their explicit, fail-safe migration path below.
-    let is_fresh = !wbrain.exists() && !checkpoint.exists();
+    let mut is_fresh = !wbrain.exists() && !checkpoint.exists();
     let identity = configured_identity(data_dir)?;
     let mut brain = if wbrain.exists() {
         match Brain::restore_wbrain(&wbrain, restore_encodings(identity.as_ref())?) {
@@ -347,11 +362,30 @@ pub fn load_or_build_brain(data_dir: &Path) -> Result<Brain> {
                 );
             }
             Ok((brain, _missing)) => brain,
-            Err(error) => anyhow::bail!(
-                "neuron-addressable restore failed at {}: {}",
-                wbrain.display(),
-                error
-            ),
+            Err(error) => {
+                let size = std::fs::metadata(&wbrain).map(|m| m.len()).unwrap_or(u64::MAX);
+                let msg = error.to_string();
+                if size <= 65_536 && msg.contains("unexpected end of file") && !checkpoint.exists() {
+                    tracing::warn!(
+                        "unfinalized empty wbrain stub ({} bytes) at {} ({}); re-initializing fresh container",
+                        size,
+                        wbrain.display(),
+                        msg
+                    );
+                    let _ = std::fs::remove_file(&wbrain);
+                    is_fresh = true;
+                    match &identity {
+                        Some(spec) => build_from_identity(spec)?,
+                        None => build_default_brain()?,
+                    }
+                } else {
+                    anyhow::bail!(
+                        "neuron-addressable restore failed at {}: {}",
+                        wbrain.display(),
+                        error
+                    );
+                }
+            }
         }
     } else if checkpoint.exists() {
         match Brain::restore(&checkpoint, restore_encodings(identity.as_ref())?) {
@@ -6458,6 +6492,199 @@ fn composed_artifact_contains_fragment(artifact: &[u8], exact: &[u8]) -> bool {
         .is_some_and(|composed| composed.contains(source))
 }
 
+/// Parse partial or full JSON metadata into [`w1z4rd_brain::SensoryContextMetadata`].
+fn parse_sensory_metadata(val: Option<&serde_json::Value>) -> w1z4rd_brain::SensoryContextMetadata {
+    let mut meta = w1z4rd_brain::SensoryContextMetadata::default();
+    let Some(obj) = val.and_then(|v| v.as_object()) else {
+        return meta;
+    };
+    if let Some(v) = obj.get("timestamp_ms").and_then(|x| x.as_u64()) {
+        meta.timestamp_ms = v;
+    }
+    if let Some(v) = obj.get("time_phase").and_then(|x| x.as_str()) {
+        meta.time_phase = v.to_string();
+    }
+    if let Some(v) = obj.get("dt_ms").and_then(|x| x.as_u64()) {
+        meta.dt_ms = v;
+    }
+    if let Some(p) = obj.get("pace_hz") {
+        meta.pace_hz = p.as_f64().map(|x| x as f32).unwrap_or(f32::NAN);
+    }
+    if let Some(v) = obj.get("sequence_index").and_then(|x| x.as_u64()) {
+        meta.sequence_index = v;
+    }
+    if let Some(v) = obj.get("place_geohash").and_then(|x| x.as_str()) {
+        meta.place_geohash = v.to_string();
+    }
+    if let Some(v) = obj.get("location_tag").and_then(|x| x.as_str()) {
+        meta.location_tag = v.to_string();
+    }
+    if let Some(v) = obj.get("state_tag").and_then(|x| x.as_str()) {
+        meta.state_tag = v.to_string();
+    }
+    if let Some(v) = obj.get("camera_transport").and_then(|x| x.as_str()) {
+        meta.camera_transport = v.to_string();
+    }
+    if let Some(v) = obj.get("heading_deg").and_then(|x| x.as_f64()) {
+        meta.heading_deg = v as f32;
+    }
+    if let Some(v) = obj.get("pitch_deg").and_then(|x| x.as_f64()) {
+        meta.pitch_deg = v as f32;
+    }
+    if let Some(v) = obj.get("roll_deg").and_then(|x| x.as_f64()) {
+        meta.roll_deg = v as f32;
+    }
+    if let Some(l) = obj.get("lux_level") {
+        meta.lux_level = l.as_f64().map(|x| x as f32).unwrap_or(f32::NAN);
+    }
+    if let Some(a) = obj.get("ambient_audio_rms") {
+        meta.ambient_audio_rms = a.as_f64().map(|x| x as f32).unwrap_or(f32::NAN);
+    }
+    if let Some(extra) = obj.get("extra_dimensions").and_then(|x| x.as_object()) {
+        for (k, v) in extra {
+            let num = v.as_f64().map(|x| x as f32).unwrap_or(f32::NAN);
+            meta.extra_dimensions.insert(k.clone(), num);
+        }
+    }
+    meta
+}
+
+async fn h_sensory_observe(
+    State(s): State<BrainApiState>,
+    Json(req): Json<serde_json::Value>,
+) -> Json<serde_json::Value> {
+    let width = req.get("width").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+    let height = req.get("height").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+    let channels = req.get("channels").and_then(|v| v.as_u64()).unwrap_or(3) as usize;
+    if width == 0 || height == 0 {
+        return Json(json!({ "ok": false, "error": "width and height must be positive integers" }));
+    }
+
+    let frame_b64 = req
+        .get("frame_b64")
+        .or_else(|| req.get("frame"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let frame_bytes = match b64_url_decode(frame_b64) {
+        Ok(b) => b,
+        Err(e) => return Json(json!({ "ok": false, "error": format!("invalid frame_b64: {e}") })),
+    };
+
+    let prev_bytes = match req.get("prev_frame_b64").and_then(|v| v.as_str()) {
+        Some(pb) if !pb.is_empty() => match b64_url_decode(pb) {
+            Ok(b) => Some(b),
+            Err(e) => {
+                return Json(json!({ "ok": false, "error": format!("invalid prev_frame_b64: {e}") }));
+            }
+        },
+        _ => None,
+    };
+
+    let metadata = parse_sensory_metadata(req.get("metadata"));
+    let coarse_label = req
+        .get("coarse_label")
+        .and_then(|v| v.as_str())
+        .map(str::to_owned);
+    let specific_label = req
+        .get("specific_label")
+        .and_then(|v| v.as_str())
+        .map(str::to_owned);
+
+    let mut brain = s.brain.lock().await;
+    let mut manifold = std::mem::take(brain.sensory_manifold_mut());
+    let result = manifold.observe_image_frame(
+        Some(&mut brain),
+        width,
+        height,
+        &frame_bytes,
+        channels,
+        prev_bytes.as_deref(),
+        metadata,
+        coarse_label.as_deref(),
+        specific_label.as_deref(),
+    );
+    *brain.sensory_manifold_mut() = manifold;
+
+    match result {
+        Ok(output) => Json(json!({ "ok": true, "result": output })),
+        Err(error) => Json(json!({ "ok": false, "error": error })),
+    }
+}
+
+async fn h_sensory_label(
+    State(s): State<BrainApiState>,
+    Json(req): Json<serde_json::Value>,
+) -> Json<serde_json::Value> {
+    let observation_id = req.get("observation_id").and_then(|v| v.as_u64());
+    let cluster_id = req
+        .get("cluster_id")
+        .and_then(|v| v.as_str())
+        .map(str::to_owned);
+    let Some(coarse_label) = req.get("coarse_label").and_then(|v| v.as_str()) else {
+        return Json(json!({ "ok": false, "error": "coarse_label is required" }));
+    };
+    let coarse_owned = coarse_label.to_string();
+    let specific_label = req
+        .get("specific_label")
+        .and_then(|v| v.as_str())
+        .map(str::to_owned);
+    let expression_hint = req
+        .get("expression_hint")
+        .and_then(|v| v.as_str())
+        .map(str::to_owned);
+
+    let mut brain = s.brain.lock().await;
+    let mut manifold = std::mem::take(brain.sensory_manifold_mut());
+    let res = manifold.apply_user_label(
+        Some(&mut brain),
+        observation_id,
+        cluster_id.as_deref(),
+        &coarse_owned,
+        specific_label.as_deref(),
+        expression_hint.as_deref(),
+    );
+    let state_summary = manifold.state_summary_json();
+    *brain.sensory_manifold_mut() = manifold;
+
+    match res {
+        Ok(updated_count) => Json(json!({
+            "ok": true,
+            "updated_observations": updated_count,
+            "state": state_summary,
+        })),
+        Err(error) => Json(json!({ "ok": false, "error": error })),
+    }
+}
+
+async fn h_sensory_state(State(s): State<BrainApiState>) -> Json<serde_json::Value> {
+    let brain = s.brain.lock().await;
+    let manifold_json = match brain.sensory_manifold() {
+        Some(m) => m.state_summary_json(),
+        None => w1z4rd_brain::SensoryManifold::default().state_summary_json(),
+    };
+    let sensory_pools = [
+        w1z4rd_brain::POOL_SENSORY_SILHOUETTE,
+        w1z4rd_brain::POOL_SENSORY_PARTS,
+        w1z4rd_brain::POOL_SENSORY_KINEMATICS,
+        w1z4rd_brain::POOL_SENSORY_CONTEXT,
+        w1z4rd_brain::POOL_SENSORY_SEMANTIC,
+    ];
+    let mut pool_counts = serde_json::Map::new();
+    for pid in sensory_pools {
+        let count = brain
+            .fabric()
+            .pool(pid)
+            .map(|p| p.read().neuron_count())
+            .unwrap_or(0);
+        pool_counts.insert(pid.to_string(), json!(count));
+    }
+    Json(json!({
+        "ok": true,
+        "manifold": manifold_json,
+        "sensory_pool_neuron_counts": pool_counts,
+    }))
+}
+
 /// Phase routes for the standalone brain server, which supplies its own
 /// elaborated tick-profile, sleep, and checkpoint handlers.
 pub fn brain_phase_routes_without_core(state: BrainApiState) -> Router {
@@ -6466,6 +6693,9 @@ pub fn brain_phase_routes_without_core(state: BrainApiState) -> Router {
 
 fn brain_phase_routes_impl(state: BrainApiState, include_core_routes: bool) -> Router {
     let routes = Router::new()
+        .route("/sensory/observe", post(h_sensory_observe))
+        .route("/sensory/label", post(h_sensory_label))
+        .route("/sensory/state", get(h_sensory_state))
         .route("/set_domain", post(h_set_domain))
         .route("/domain_stats", get(h_domain_stats))
         .route("/qa_db_stats", get(h_qa_db_stats))

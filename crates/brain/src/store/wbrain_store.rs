@@ -196,6 +196,9 @@ impl WbrainFile {
     }
 
     pub fn flush(&self) -> std::io::Result<()> {
+        for store in self.pools.read().values() {
+            store.flush_paged_slots()?;
+        }
         self.container.lock().flush()
     }
 
@@ -249,7 +252,7 @@ pub struct WbrainNeuronStore {
     slot_count: AtomicU64,
     slot_capacity: AtomicU64,
     known_count: AtomicU64,
-    pending_slots: Mutex<Vec<(NeuronId, NeuronSlotRecord)>>,
+    pending_slots: RwLock<AHashMap<NeuronId, NeuronSlotRecord>>,
     labels: RwLock<AHashMap<String, NeuronId>>,
     label_indexes: RwLock<Vec<AuxiliaryRecordRef>>,
     suppress_resident_labels: AtomicBool,
@@ -306,7 +309,7 @@ impl WbrainNeuronStore {
             slot_count: AtomicU64::new(0),
             slot_capacity: AtomicU64::new(0),
             known_count: AtomicU64::new(0),
-            pending_slots: Mutex::new(Vec::with_capacity(SLOT_WRITE_BATCH)),
+            pending_slots: RwLock::new(AHashMap::with_capacity(1024)),
             labels: RwLock::new(AHashMap::new()),
             label_indexes: RwLock::new(Vec::new()),
             suppress_resident_labels: AtomicBool::new(false),
@@ -359,7 +362,7 @@ impl WbrainNeuronStore {
                 manifest.neuron_capacity.max(manifest.neuron_count) as u64
             ),
             known_count: AtomicU64::new(manifest.neuron_count as u64),
-            pending_slots: Mutex::new(Vec::with_capacity(SLOT_WRITE_BATCH)),
+            pending_slots: RwLock::new(AHashMap::with_capacity(1024)),
             labels: RwLock::new(labels),
             label_indexes: RwLock::new(manifest.label_indexes),
             suppress_resident_labels: AtomicBool::new(false),
@@ -581,14 +584,8 @@ impl WbrainNeuronStore {
     }
 
     fn read_slot(&self, id: NeuronId) -> Option<NeuronSlotRecord> {
-        if let Some((_, record)) = self
-            .pending_slots
-            .lock()
-            .iter()
-            .rev()
-            .find(|(pending_id, _)| *pending_id == id)
-        {
-            return Some(*record);
+        if let Some(&record) = self.pending_slots.read().get(&id) {
+            return Some(record);
         }
         let reference = *self.slot_table.read();
         if let Some(reference) = reference {
@@ -610,6 +607,7 @@ impl WbrainNeuronStore {
     }
 
     fn write_slot(&self, id: NeuronId, record: NeuronSlotRecord) -> std::io::Result<()> {
+        self.pending_slots.write().remove(&id);
         let reference = *self.slot_table.read();
         if let Some(reference) = reference {
             if id as u64 >= self.slot_capacity.load(Ordering::Acquire) {
@@ -641,8 +639,8 @@ impl WbrainNeuronStore {
             return self.write_slot(id, record);
         }
         let should_flush = {
-            let mut pending = self.pending_slots.lock();
-            pending.push((id, record));
+            let mut pending = self.pending_slots.write();
+            pending.insert(id, record);
             pending.len() >= SLOT_WRITE_BATCH
         };
         if should_flush {
@@ -651,41 +649,41 @@ impl WbrainNeuronStore {
         Ok(())
     }
 
-    /// Publish queued fixed-width slot records with one contiguous write.
-    /// Initial migration IDs are dense and ascending, so this replaces tens
-    /// of thousands of table seeks with one bounded batch.
+    /// Publish queued fixed-width slot records in Elevator/SCAN order
+    /// (sorted by `NeuronId` = ascending physical disk offset), coalescing
+    /// contiguous runs into single writes to eliminate HDD head thrashing.
     pub fn flush_paged_slots(&self) -> std::io::Result<()> {
         let reference = *self.slot_table.read();
         let Some(reference) = reference else {
             return Ok(());
         };
-        let pending = {
-            let mut guard = self.pending_slots.lock();
+        let mut entries: Vec<(NeuronId, NeuronSlotRecord)> = {
+            let mut guard = self.pending_slots.write();
             if guard.is_empty() {
                 return Ok(());
             }
-            std::mem::take(&mut *guard)
+            std::mem::take(&mut *guard).into_iter().collect()
         };
-        let first = pending[0].0;
-        let contiguous = pending
-            .iter()
-            .enumerate()
-            .all(|(index, (id, _))| *id as u64 == first as u64 + index as u64);
-        if contiguous {
-            let mut raw = Vec::with_capacity(pending.len() * NEURON_SLOT_BYTES as usize);
-            for (_, record) in pending {
-                raw.extend_from_slice(&record.encode());
+        entries.sort_unstable_by_key(|(id, _)| *id);
+
+        let mut i = 0usize;
+        let mut span_buf = Vec::new();
+        while i < entries.len() {
+            let start_id = entries[i].0;
+            span_buf.clear();
+            span_buf.extend_from_slice(&entries[i].1.encode());
+            let mut prev_id = start_id;
+            i += 1;
+            while i < entries.len() && entries[i].0 == prev_id.saturating_add(1) {
+                span_buf.extend_from_slice(&entries[i].1.encode());
+                prev_id = entries[i].0;
+                i += 1;
             }
-            self.file
-                .write_auxiliary_exact(reference, first as u64 * NEURON_SLOT_BYTES, &raw)?;
-        } else {
-            for (id, record) in pending {
-                self.file.write_auxiliary_exact(
-                    reference,
-                    id as u64 * NEURON_SLOT_BYTES,
-                    &record.encode(),
-                )?;
-            }
+            self.file.write_auxiliary_exact(
+                reference,
+                start_id as u64 * NEURON_SLOT_BYTES,
+                &span_buf,
+            )?;
         }
         Ok(())
     }
@@ -954,6 +952,54 @@ impl WbrainNeuronStore {
         Ok(slept)
     }
 
+    /// Persist a neuron received from a remote cluster shard whose `id` may
+    /// exceed `slot_count`, leaving intermediate unowned gap slots empty
+    /// (`SLOT_PRESENT == 0`) with zero body bytes on disk.
+    pub fn persist_sleeping_sparse(&self, neuron: &Neuron) -> std::io::Result<()> {
+        self.append_record_inner(neuron, true)?;
+        self.working_set.write().remove(&neuron.id);
+        self.page_outs.fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Read all present neurons in physical disk offset (`LBA`) ascending
+    /// order so rotational HDDs sweep forward across tracks sequentially
+    /// instead of seeking randomly by logical `NeuronId`.
+    pub fn read_all_present_lba_sorted(&self) -> Vec<Neuron> {
+        let ws_map: AHashMap<NeuronId, Neuron> = self
+            .working_set
+            .read()
+            .iter()
+            .map(|(&id, n)| (id, n.clone()))
+            .collect();
+        let slot_extent = self.slot_count() as NeuronId;
+        let mut cold_targets: Vec<(u64, NeuronId)> = Vec::new();
+        for id in 0..slot_extent {
+            if ws_map.contains_key(&id) {
+                continue;
+            }
+            if let Some(slot) = self.read_slot(id) {
+                if slot.is_present() {
+                    cold_targets.push((slot.offset, id));
+                }
+            }
+        }
+        cold_targets.sort_unstable_by_key(|&(offset, _)| offset);
+
+        let mut out: Vec<Neuron> = Vec::with_capacity(ws_map.len() + cold_targets.len());
+        out.extend(ws_map.into_values());
+        let (cold_neurons, read_errs) = self
+            .file
+            .container
+            .lock()
+            .read_neurons_lba_window(&cold_targets, self.pool_id);
+        if read_errs > 0 {
+            self.read_errors.fetch_add(read_errs, Ordering::Relaxed);
+        }
+        out.extend(cold_neurons);
+        out.sort_unstable_by_key(|n| n.id);
+        out
+    }
     /// Persist a neuron without admitting a duplicate copy to this store's
     /// working-set cache. Pool owns the live copy until it replaces that copy
     /// with its compact sleeping slot.
@@ -1001,7 +1047,7 @@ impl WbrainNeuronStore {
         &self,
         neuron: &Neuron,
         base_terminals: usize,
-        body: &[u8],
+        _body: &[u8],
     ) -> Option<Vec<u8>> {
         let mut prefix = neuron.clone();
         prefix.terminals.truncate(base_terminals);
@@ -1024,8 +1070,12 @@ impl WbrainNeuronStore {
     }
 
     fn append_record(&self, neuron: &Neuron) -> std::io::Result<()> {
+        self.append_record_inner(neuron, false)
+    }
+
+    fn append_record_inner(&self, neuron: &Neuron, allow_sparse: bool) -> std::io::Result<()> {
         let logical_before = self.slot_count.load(Ordering::Acquire);
-        if neuron.id as u64 > logical_before {
+        if !allow_sparse && neuron.id as u64 > logical_before {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
                 format!(
@@ -1035,6 +1085,9 @@ impl WbrainNeuronStore {
             ));
         }
         self.ensure_slot_capacity(neuron.id as u64 + 1)?;
+        if allow_sparse && neuron.id as u64 > logical_before {
+            self.slot_count.fetch_max(neuron.id as u64, Ordering::AcqRel);
+        }
         let slot = self.read_slot(neuron.id);
         let was_present = slot.is_some_and(NeuronSlotRecord::is_present);
 
@@ -1139,8 +1192,12 @@ impl WbrainNeuronStore {
                             );
                             let record =
                                 NeuronSlotRecord::from_neuron(offset, neuron);
-                            self.flush_paged_slots()?;
-                            self.write_slot(neuron.id, record)?;
+                            if crate::store::container::hdd_mode_enabled() {
+                                self.queue_slot_write(neuron.id, record)?;
+                            } else {
+                                self.flush_paged_slots()?;
+                                self.write_slot(neuron.id, record)?;
+                            }
                             self.delta_appends.fetch_add(1, Ordering::Relaxed);
                             self.delta_bytes_saved.fetch_add(
                                 (body.len() - payload.len()) as u64,
@@ -1171,7 +1228,10 @@ impl WbrainNeuronStore {
             0,
         );
         let record = NeuronSlotRecord::from_neuron(offset, neuron);
-        if !was_present && neuron.id as u64 == logical_before {
+        let current_extent = self.slot_count.load(Ordering::Acquire);
+        if crate::store::container::hdd_mode_enabled()
+            || (!was_present && neuron.id as u64 == current_extent)
+        {
             self.queue_slot_write(neuron.id, record)?;
         } else {
             self.flush_paged_slots()?;
@@ -1180,8 +1240,9 @@ impl WbrainNeuronStore {
         if !was_present {
             self.known_count.fetch_add(1, Ordering::AcqRel);
         }
-        if neuron.id as u64 == logical_before {
-            self.slot_count.fetch_add(1, Ordering::AcqRel);
+        if neuron.id as u64 >= current_extent {
+            self.slot_count
+                .fetch_max(neuron.id as u64 + 1, Ordering::AcqRel);
         }
         if !was_present
             && !self.suppress_resident_labels.load(Ordering::Acquire)

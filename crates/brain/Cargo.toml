@@ -18,6 +18,14 @@ name = "scorecard"
 path = "examples/scorecard.rs"
 test = true
 
+[[bin]]
+name = "sensory_wbrain_trial"
+path = "src/bin/sensory_wbrain_trial.rs"
+
+[[bin]]
+name = "hdd_bench"
+path = "src/bin/hdd_bench.rs"
+
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"        # ControlMode env-var parsing (dynamical-GA wiring)

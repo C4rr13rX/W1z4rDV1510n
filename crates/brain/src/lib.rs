@@ -52,6 +52,7 @@ pub mod hugging_knowns;
 pub mod meditation;
 pub mod sleep_dream;
 pub mod morphology;
+pub mod sensory_manifold;
 
 pub use answer_path::{
     ANSWER_BINDING_MATCH_THRESHOLD, ANSWER_CHAIN_MAX_DEPTH, ANSWER_CHAIN_MAX_VISIT,
@@ -123,4 +124,17 @@ pub use sleep_dream::{
 };
 pub use morphology::{
     JointDescriptor, MorphologyType, RobotBodyModel,
+};
+pub use sensory_manifold::{
+    ConceptInvariantEnvelope, CrossPlatformWbrainManifest, CrossPoolTemporalPredictor,
+    CuriosityJournalPrompt, DecisionTrace, JournalPreLabel, NativeWbrainSaveReport,
+    NativeWbrainVerifyReport, NextStatePrediction, PaceAnomalyReport, PartCollection,
+    PartVariables, SensoryContextMetadata, SensoryManifold, SensoryObservationOutput,
+    SensoryTokenAtomEncoding, SilhouetteDescriptor, StoredSilhouetteObservation, StructuralPart,
+    TemporalTransitionRule, VariableRange, POOL_SENSORY_CONTEXT, POOL_SENSORY_KINEMATICS,
+    POOL_SENSORY_PARTS, POOL_SENSORY_SEMANTIC, POOL_SENSORY_SILHOUETTE,
+    SILHOUETTE_COORDINATE_SPACE, atomize_silhouette_and_parts, decompose_silhouette_parts,
+    default_brain_and_sensory_encodings, ensure_sensory_pools, extract_manifold_coordinates,
+    is_valid_silhouette_svg_path, isolate_foreground_mask, sha256_bytes, sha256_hex,
+    trace_mask_to_silhouette,
 };

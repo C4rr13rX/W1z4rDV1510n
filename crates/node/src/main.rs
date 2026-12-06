@@ -16,6 +16,7 @@ mod distributed;
 mod identity;
 mod label_queue;
 mod ledger;
+mod mesh_bank;
 mod mesh_gen;
 mod openstack;
 mod p2p;

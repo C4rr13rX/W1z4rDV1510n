@@ -1606,6 +1606,7 @@ def _run_claude(command: list[str], decision: Decision, probe: dict,
             command, cwd=ROOT, text=True, stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=stderr,
             encoding="utf-8", errors="replace",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0,
         )
         assert process.stdin is not None and process.stdout is not None
         process.stdin.write(agent_prompt(decision, probe))

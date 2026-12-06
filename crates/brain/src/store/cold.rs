@@ -60,10 +60,71 @@ use std::sync::Arc;
 
 use crate::neuron::{Neuron, NeuronId};
 
-/// Append-only cold-tier file for one pool.  Owns the writer handle;
-/// readers open their own handles via the path.
+/// Default byte threshold between physical `sync_data()` flushes when
+/// running in HDD / batched-sync mode (`16 MiB`).
+const DEFAULT_HDD_COLD_SYNC_BYTES: u64 = 16 * 1024 * 1024;
+/// Initial positioned read size (`8 KiB`) — covers the 4-byte length prefix
+/// plus typical neuron payloads in a single OS I/O syscall.
+const COLD_READ_PREFETCH_BYTES: usize = 8 * 1024;
+
+fn cold_batch_sync_bytes() -> Option<u64> {
+    if let Ok(mode) = std::env::var("W1Z4RD_COLD_SYNC_MODE") {
+        match mode.trim().to_ascii_lowercase().as_str() {
+            "strict" | "always" | "per_record" => return None,
+            "batch" | "hdd" | "pagecache" => {
+                let bytes = std::env::var("W1Z4RD_COLD_SYNC_BYTES")
+                    .ok()
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .unwrap_or(DEFAULT_HDD_COLD_SYNC_BYTES);
+                return Some(bytes.max(64 * 1024));
+            }
+            _ => {}
+        }
+    }
+    if crate::store::container::hdd_mode_enabled() {
+        let bytes = std::env::var("W1Z4RD_COLD_SYNC_BYTES")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(DEFAULT_HDD_COLD_SYNC_BYTES);
+        Some(bytes.max(64 * 1024))
+    } else {
+        None
+    }
+}
+
+#[cfg(windows)]
+fn pread_file(file: &File, offset: u64, buf: &mut [u8]) -> io::Result<usize> {
+    use std::os::windows::fs::FileExt;
+    file.seek_read(buf, offset)
+}
+
+#[cfg(unix)]
+fn pread_file(file: &File, offset: u64, buf: &mut [u8]) -> io::Result<usize> {
+    use std::os::unix::fs::FileExt;
+    file.read_at(buf, offset)
+}
+
+fn pread_exact(file: &File, mut offset: u64, mut buf: &mut [u8]) -> io::Result<()> {
+    while !buf.is_empty() {
+        let n = pread_file(file, offset, buf)?;
+        if n == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "unexpected EOF during cold positioned read",
+            ));
+        }
+        offset += n as u64;
+        buf = &mut buf[n..];
+    }
+    Ok(())
+}
+
+/// Append-only cold-tier file for one pool.  Owns the writer handle and a
+/// shared positioned-read handle so concurrent readers avoid per-read
+/// `CreateFileW` overhead without contending on a seek cursor.
 pub struct ColdTier {
     path: PathBuf,
+    reader: File,
     writer: Arc<Mutex<ColdWriter>>,
     /// Durable neuron-id → latest-record offset index.  This sidecar is
     /// deliberately independent of `brain.bin`: a process must be able to
@@ -77,6 +138,8 @@ struct ColdWriter {
     /// Current file length in bytes — also the next-append offset.
     /// Tracked manually so we don't pay a seek() on every evict.
     bytes: u64,
+    /// Bytes appended since the last physical `sync_data()` barrier.
+    unsynced_bytes: u64,
 }
 
 impl ColdTier {
@@ -92,6 +155,7 @@ impl ColdTier {
             .create(true)
             .open(&path)?;
         let bytes = file.seek(SeekFrom::End(0))?;
+        let reader = OpenOptions::new().read(true).open(&path)?;
         let index_path = Self::index_path_for(&path);
         let mut index = OpenOptions::new()
             .read(true)
@@ -102,7 +166,13 @@ impl ColdTier {
         index.seek(SeekFrom::End(0))?;
         Ok(Self {
             path,
-            writer: Arc::new(Mutex::new(ColdWriter { file, index, bytes })),
+            reader,
+            writer: Arc::new(Mutex::new(ColdWriter {
+                file,
+                index,
+                bytes,
+                unsynced_bytes: 0,
+            })),
             offsets: Arc::new(RwLock::new(offsets)),
         })
     }
@@ -177,31 +247,63 @@ impl ColdTier {
                 format!("cold neuron record too large: {}", body.len()),
             ));
         }
-        let len_prefix = (body.len() as u32).to_le_bytes();
+        // Coalesce length prefix + body into one write_all syscall, and
+        // coalesce the 12-byte index entry into one write_all syscall.
+        let mut frame = Vec::with_capacity(4 + body.len());
+        frame.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        frame.extend_from_slice(&body);
 
+        let batch_sync = cold_batch_sync_bytes();
         let mut w = self.writer.lock();
         let offset = w.bytes;
-        w.file.write_all(&len_prefix)?;
-        w.file.write_all(&body)?;
-        w.file.sync_data()?;
-        w.bytes += 4 + body.len() as u64;
-        // The data record reaches stable storage before its routing record.
-        // Therefore an index entry can never point at an uncommitted neuron.
-        w.index.write_all(&neuron.id.to_le_bytes())?;
-        w.index.write_all(&offset.to_le_bytes())?;
-        w.index.sync_data()?;
+        w.file.write_all(&frame)?;
+        w.bytes += frame.len() as u64;
+
+        let mut idx_rec = [0u8; 12];
+        idx_rec[0..4].copy_from_slice(&neuron.id.to_le_bytes());
+        idx_rec[4..12].copy_from_slice(&offset.to_le_bytes());
+
+        match batch_sync {
+            None => {
+                // Strict SSD default: sync data file before index file.
+                w.file.sync_data()?;
+                w.index.write_all(&idx_rec)?;
+                w.index.sync_data()?;
+                w.unsynced_bytes = 0;
+            }
+            Some(threshold) => {
+                // HDD / batched-sync mode: data reaches OS page cache first
+                // (immediately coherent for read_neuron), and physical platter
+                // FlushFileBuffers runs every `threshold` bytes or on flush().
+                w.index.write_all(&idx_rec)?;
+                w.unsynced_bytes += frame.len() as u64 + 12;
+                if w.unsynced_bytes >= threshold {
+                    w.file.sync_data()?;
+                    w.index.sync_data()?;
+                    w.unsynced_bytes = 0;
+                }
+            }
+        }
         self.offsets.write().insert(neuron.id, offset);
         Ok(offset)
     }
 
-    /// Read the neuron at the given offset.  Opens a fresh file handle
-    /// for thread-safety with concurrent reads.
+    /// Read the neuron at the given offset using a single positioned read
+    /// syscall (`seek_read` / `read_at`) on the shared reader handle.
     pub fn read_neuron(&self, offset: u64) -> io::Result<Neuron> {
-        let mut f = OpenOptions::new().read(true).open(&self.path)?;
-        f.seek(SeekFrom::Start(offset))?;
-        let mut len_buf = [0u8; 4];
-        f.read_exact(&mut len_buf)?;
-        let body_len = u32::from_le_bytes(len_buf) as usize;
+        let mut stack_buf = [0u8; COLD_READ_PREFETCH_BYTES];
+        let mut filled = 0usize;
+        while filled < 4 {
+            let n = pread_file(&self.reader, offset + filled as u64, &mut stack_buf[filled..])?;
+            if n == 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "unexpected EOF reading cold record length",
+                ));
+            }
+            filled += n;
+        }
+        let body_len = u32::from_le_bytes(stack_buf[0..4].try_into().unwrap()) as usize;
         // Defensive cap.
         if body_len > 16 * 1024 * 1024 {
             return Err(io::Error::new(
@@ -212,8 +314,20 @@ impl ColdTier {
                 ),
             ));
         }
+        if 4 + body_len <= filled {
+            return bincode::deserialize(&stack_buf[4..4 + body_len])
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e));
+        }
         let mut body = vec![0u8; body_len];
-        f.read_exact(&mut body)?;
+        let already = filled.saturating_sub(4);
+        if already > 0 {
+            body[..already].copy_from_slice(&stack_buf[4..4 + already]);
+        }
+        pread_exact(
+            &self.reader,
+            offset + 4 + already as u64,
+            &mut body[already..],
+        )?;
         bincode::deserialize(&body).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
     }
 
@@ -230,6 +344,7 @@ impl ColdTier {
         w.file.sync_all()?;
         w.index.flush()?;
         w.index.sync_all()?;
+        w.unsynced_bytes = 0;
         Ok(())
     }
 }

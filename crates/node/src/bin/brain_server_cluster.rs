@@ -36,16 +36,21 @@ impl HttpRemoteTransport {
     pub fn new(base_url: impl Into<String>) -> Self {
         let mut url = base_url.into();
         while url.ends_with('/') { url.pop(); }
-        let client = reqwest::blocking::Client::builder()
-            // §18.13 honest-tradeoffs: hot-path RPCs need to fail fast,
-            // not hang for 30s when a peer is unreachable.  3s connect+read
-            // budget is generous for LAN (typical RTT is sub-ms) and
-            // surfaces real peer failures quickly so the eviction loop
-            // can drop a batch and move on rather than grinding.
-            .timeout(Duration::from_secs(3))
-            .connect_timeout(Duration::from_secs(1))
-            .build()
-            .expect("reqwest blocking client construction (no network)");
+        // Construct on a plain OS thread so `reqwest::blocking` never inherits
+        // or contends with an ambient Tokio worker context, and enable
+        // `tcp_nodelay(true)` to avoid 200ms Windows Delayed-ACK + Nagle stalls
+        // across back-to-back `/shard/put_neuron` RPCs.
+        let client = std::thread::spawn(|| {
+            reqwest::blocking::Client::builder()
+                .tcp_nodelay(true)
+                .pool_max_idle_per_host(2)
+                .timeout(Duration::from_secs(5))
+                .connect_timeout(Duration::from_secs(1))
+                .build()
+                .expect("reqwest blocking client construction (no network)")
+        })
+        .join()
+        .expect("reqwest blocking client init thread");
         Self { client, base_url: url }
     }
 

@@ -99,10 +99,74 @@ struct HeaderSlot {
     digest: [u8; 32],
 }
 
+const AUX_PAGE_BYTES_DEFAULT: usize = 16 * 1024;
+const AUX_CACHE_SLOTS_DEFAULT: usize = 16;
+const AUX_PAGE_BYTES_HDD: usize = 64 * 1024;
+const AUX_CACHE_SLOTS_HDD: usize = 128;
+
+/// Returns true when rotational-HDD optimizations are requested via
+/// `W1Z4RD_HDD_MODE=1` (`true`/`yes`/`on`).
+pub fn hdd_mode_enabled() -> bool {
+    std::env::var("W1Z4RD_HDD_MODE")
+        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .unwrap_or(false)
+}
+
+#[cfg(windows)]
+fn pread_file(file: &File, offset: u64, buf: &mut [u8]) -> io::Result<usize> {
+    use std::os::windows::fs::FileExt;
+    file.seek_read(buf, offset)
+}
+
+#[cfg(unix)]
+fn pread_file(file: &File, offset: u64, buf: &mut [u8]) -> io::Result<usize> {
+    use std::os::unix::fs::FileExt;
+    file.read_at(buf, offset)
+}
+
+fn pread_exact(file: &File, mut offset: u64, mut buf: &mut [u8]) -> io::Result<()> {
+    while !buf.is_empty() {
+        let n = pread_file(file, offset, buf)?;
+        if n == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "unexpected EOF during container positioned read",
+            ));
+        }
+        offset += n as u64;
+        buf = &mut buf[n..];
+    }
+    Ok(())
+}
+
+struct AuxPageEntry {
+    aux_offset: u64,
+    page_idx: u64,
+    stamp: u64,
+    data: Vec<u8>,
+}
+
 pub struct BrainContainer {
     path: PathBuf,
     file: File,
+    /// Separate read handle so Windows `FileExt::seek_read` (which updates
+    /// the handle's file pointer, unlike POSIX `pread`) never perturbs
+    /// `self.file`'s append cursor at `write_end`.
+    reader: File,
     manifest: Option<BrainContainerManifest>,
+    aux_cache: Vec<AuxPageEntry>,
+    aux_cache_clock: u64,
+    aux_page_bytes: usize,
+    aux_cache_slots: usize,
+    /// Known logical end-of-file offset and whether `self.file`'s OS seek
+    /// cursor is already positioned at `write_end`. Eliminates redundant
+    /// `SeekFrom::End(0)` syscalls across consecutive appends.
+    write_end: u64,
+    cursor_at_end: bool,
+    /// Persistent 16 KiB scratch buffer for `read_neuron_at` so point reads
+    /// neither heap-allocate/zero a fresh `Vec` per call nor over-read 64 KiB
+    /// across small adjacent records.
+    read_scratch: Vec<u8>,
 }
 
 impl BrainContainer {
@@ -127,10 +191,23 @@ impl BrainContainer {
             .flatten()
             .filter_map(|slot| Self::load_manifest_slot(&mut file, slot).ok())
             .max_by_key(|manifest| manifest.generation);
+        let write_end = file.seek(SeekFrom::End(0))?;
+        let reader = OpenOptions::new().read(true).open(&path)?;
+        let hdd = hdd_mode_enabled();
+        let aux_page_bytes = if hdd { AUX_PAGE_BYTES_HDD } else { AUX_PAGE_BYTES_DEFAULT };
+        let aux_cache_slots = if hdd { AUX_CACHE_SLOTS_HDD } else { AUX_CACHE_SLOTS_DEFAULT };
         Ok(Self {
             path,
             file,
+            reader,
             manifest,
+            aux_cache: Vec::with_capacity(aux_cache_slots),
+            aux_cache_clock: 0,
+            aux_page_bytes,
+            aux_cache_slots,
+            write_end,
+            cursor_at_end: true,
+            read_scratch: vec![0_u8; 16 * 1024],
         })
     }
 
@@ -240,12 +317,34 @@ impl BrainContainer {
         id: NeuronId,
         body: &[u8],
     ) -> io::Result<u64> {
-        let offset = self.file.seek(SeekFrom::End(0))?;
-        self.file.write_all(NEURON_RECORD)?;
-        self.file.write_all(&pool.to_le_bytes())?;
-        self.file.write_all(&id.to_le_bytes())?;
-        self.file.write_all(&(body.len() as u64).to_le_bytes())?;
-        self.file.write_all(body)?;
+        let offset = if self.cursor_at_end {
+            self.write_end
+        } else {
+            let end = self.file.seek(SeekFrom::End(0))?;
+            self.write_end = end;
+            self.cursor_at_end = true;
+            end
+        };
+        let mut hdr = [0u8; 24];
+        hdr[0..8].copy_from_slice(NEURON_RECORD);
+        hdr[8..12].copy_from_slice(&pool.to_le_bytes());
+        hdr[12..16].copy_from_slice(&id.to_le_bytes());
+        hdr[16..24].copy_from_slice(&(body.len() as u64).to_le_bytes());
+        if body.len() <= 64 * 1024 {
+            let mut combined = Vec::with_capacity(24 + body.len());
+            combined.extend_from_slice(&hdr);
+            combined.extend_from_slice(body);
+            if let Err(e) = self.file.write_all(&combined) {
+                self.cursor_at_end = false;
+                return Err(e);
+            }
+        } else {
+            if let Err(e) = self.file.write_all(&hdr).and_then(|_| self.file.write_all(body)) {
+                self.cursor_at_end = false;
+                return Err(e);
+            }
+        }
+        self.write_end = offset + 24 + body.len() as u64;
         Ok(offset)
     }
 
@@ -262,68 +361,151 @@ impl BrainContainer {
         base_offset: u64,
         payload: &[u8],
     ) -> io::Result<u64> {
-        let offset = self.file.seek(SeekFrom::End(0))?;
-        self.file.write_all(NEURON_DELTA_RECORD)?;
-        self.file.write_all(&pool.to_le_bytes())?;
-        self.file.write_all(&id.to_le_bytes())?;
-        self.file.write_all(&base_offset.to_le_bytes())?;
-        self.file.write_all(&(payload.len() as u64).to_le_bytes())?;
-        self.file.write_all(payload)?;
+        let offset = if self.cursor_at_end {
+            self.write_end
+        } else {
+            let end = self.file.seek(SeekFrom::End(0))?;
+            self.write_end = end;
+            self.cursor_at_end = true;
+            end
+        };
+        let mut hdr = [0u8; 32];
+        hdr[0..8].copy_from_slice(NEURON_DELTA_RECORD);
+        hdr[8..12].copy_from_slice(&pool.to_le_bytes());
+        hdr[12..16].copy_from_slice(&id.to_le_bytes());
+        hdr[16..24].copy_from_slice(&base_offset.to_le_bytes());
+        hdr[24..32].copy_from_slice(&(payload.len() as u64).to_le_bytes());
+        if payload.len() <= 64 * 1024 {
+            let mut combined = Vec::with_capacity(32 + payload.len());
+            combined.extend_from_slice(&hdr);
+            combined.extend_from_slice(payload);
+            if let Err(e) = self.file.write_all(&combined) {
+                self.cursor_at_end = false;
+                return Err(e);
+            }
+        } else {
+            if let Err(e) = self.file.write_all(&hdr).and_then(|_| self.file.write_all(payload)) {
+                self.cursor_at_end = false;
+                return Err(e);
+            }
+        }
+        self.write_end = offset + 32 + payload.len() as u64;
         Ok(offset)
     }
 
-    /// Read one record header without deciding what kind it is.
+    /// Read one record header without moving the file cursor.
     ///
-    /// Returns `(is_delta, pool, id, base_offset, body_len)`; `base_offset` is
-    /// 0 for a full body.
-    fn read_record_header(
-        &mut self,
+    /// Returns `(is_delta, pool, id, base_offset, body_len, header_bytes)`.
+    fn pread_record_header(
+        &self,
         offset: u64,
-    ) -> io::Result<(bool, PoolId, NeuronId, u64, u64)> {
-        self.file.seek(SeekFrom::Start(offset))?;
-        let mut marker = [0_u8; 8];
-        let mut pool_raw = [0_u8; 4];
-        let mut id_raw = [0_u8; 4];
-        self.file.read_exact(&mut marker)?;
-        self.file.read_exact(&mut pool_raw)?;
-        self.file.read_exact(&mut id_raw)?;
-        let is_delta = &marker == NEURON_DELTA_RECORD;
-        if !is_delta && &marker != NEURON_RECORD {
-            return Err(io::Error::new(
+    ) -> io::Result<(bool, PoolId, NeuronId, u64, u64, usize)> {
+        let mut buf = [0_u8; 32];
+        let mut filled = 0usize;
+        while filled < 24 {
+            let n = pread_file(&self.reader, offset + filled as u64, &mut buf[filled..])?;
+            if n == 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "unexpected EOF reading neuron record header",
+                ));
+            }
+            filled += n;
+        }
+        let marker = &buf[0..8];
+        let pool = u32::from_le_bytes(buf[8..12].try_into().unwrap());
+        let id = u32::from_le_bytes(buf[12..16].try_into().unwrap());
+        if marker == NEURON_RECORD {
+            let len = u64::from_le_bytes(buf[16..24].try_into().unwrap());
+            Ok((false, pool, id, 0, len, 24))
+        } else if marker == NEURON_DELTA_RECORD {
+            while filled < 32 {
+                let n = pread_file(&self.reader, offset + filled as u64, &mut buf[filled..])?;
+                if n == 0 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "unexpected EOF reading delta record header",
+                    ));
+                }
+                filled += n;
+            }
+            let base_offset = u64::from_le_bytes(buf[16..24].try_into().unwrap());
+            let len = u64::from_le_bytes(buf[24..32].try_into().unwrap());
+            Ok((true, pool, id, base_offset, len, 32))
+        } else {
+            Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "neuron marker mismatch",
-            ));
+            ))
         }
-        let base_offset = if is_delta {
-            let mut raw = [0_u8; 8];
-            self.file.read_exact(&mut raw)?;
-            u64::from_le_bytes(raw)
-        } else {
-            0
-        };
-        let mut len_raw = [0_u8; 8];
-        self.file.read_exact(&mut len_raw)?;
-        Ok((
-            is_delta,
-            PoolId::from_le_bytes(pool_raw),
-            NeuronId::from_le_bytes(id_raw),
-            base_offset,
-            u64::from_le_bytes(len_raw),
-        ))
     }
 
     pub fn read_neuron_at(&mut self, offset: u64) -> io::Result<(PoolId, Neuron)> {
-        // Walk any delta chain back to its full body FIRST, collecting the
-        // appended-terminal payloads newest-first, then apply them oldest-first
-        // on top of the base. A full body simply has an empty chain, so the
-        // common path costs one extra header parse and nothing else.
+        // Speculative single-syscall 16 KiB positioned read into persistent
+        // `self.read_scratch` (zero heap allocation per read, and never
+        // perturbs `self.file`'s write_end cursor).
+        if self.read_scratch.len() < 16 * 1024 {
+            self.read_scratch.resize(16 * 1024, 0);
+        }
         let mut chain: Vec<Vec<u8>> = Vec::new();
         let mut cursor = offset;
         let mut expected_pool: Option<PoolId> = None;
         let mut expected_id: Option<NeuronId> = None;
         loop {
-            let (is_delta, pool, id, base_offset, len) =
-                self.read_record_header(cursor)?;
+            let mut filled = 0usize;
+            while filled < 24 {
+                let n = pread_file(
+                    &self.reader,
+                    cursor + filled as u64,
+                    &mut self.read_scratch[filled..],
+                )?;
+                if n == 0 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "unexpected EOF reading neuron record",
+                    ));
+                }
+                filled += n;
+            }
+            let marker_is_full = &self.read_scratch[0..8] == NEURON_RECORD;
+            let marker_is_delta = !marker_is_full && &self.read_scratch[0..8] == NEURON_DELTA_RECORD;
+            let pool = u32::from_le_bytes(self.read_scratch[8..12].try_into().unwrap());
+            let id = u32::from_le_bytes(self.read_scratch[12..16].try_into().unwrap());
+            let (is_delta, base_offset, len_u64, hdr_len) = if marker_is_full {
+                (
+                    false,
+                    0u64,
+                    u64::from_le_bytes(self.read_scratch[16..24].try_into().unwrap()),
+                    24usize,
+                )
+            } else if marker_is_delta {
+                while filled < 32 {
+                    let n = pread_file(
+                        &self.reader,
+                        cursor + filled as u64,
+                        &mut self.read_scratch[filled..],
+                    )?;
+                    if n == 0 {
+                        return Err(io::Error::new(
+                            io::ErrorKind::UnexpectedEof,
+                            "unexpected EOF reading neuron delta header",
+                        ));
+                    }
+                    filled += n;
+                }
+                (
+                    true,
+                    u64::from_le_bytes(self.read_scratch[16..24].try_into().unwrap()),
+                    u64::from_le_bytes(self.read_scratch[24..32].try_into().unwrap()),
+                    32usize,
+                )
+            } else {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "neuron marker mismatch",
+                ));
+            };
+
             if let Some(previous) = expected_id {
                 if previous != id || expected_pool != Some(pool) {
                     return Err(io::Error::new(
@@ -334,17 +516,16 @@ impl BrainContainer {
             }
             expected_pool = Some(pool);
             expected_id = Some(id);
-            let len = usize::try_from(len).map_err(|_| {
+            let len = usize::try_from(len_u64).map_err(|_| {
                 io::Error::new(io::ErrorKind::InvalidData, "neuron too large")
             })?;
-            let mut payload = vec![0_u8; len];
-            self.file.read_exact(&mut payload)?;
-            if !is_delta {
+
+            if !is_delta && hdr_len + len <= filled {
                 let pool = expected_pool.unwrap_or(pool);
-                let mut neuron: Neuron = bincode::deserialize(&payload)
-                    .map_err(|error| {
-                        io::Error::new(io::ErrorKind::InvalidData, error)
-                    })?;
+                let mut neuron: Neuron =
+                    bincode::deserialize(&self.read_scratch[hdr_len..hdr_len + len]).map_err(
+                        |error| io::Error::new(io::ErrorKind::InvalidData, error),
+                    )?;
                 if Some(neuron.id) != expected_id {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
@@ -352,10 +533,43 @@ impl BrainContainer {
                     ));
                 }
                 for raw in chain.iter().rev() {
-                    let appended: Vec<Terminal> = bincode::deserialize(raw)
-                        .map_err(|error| {
-                            io::Error::new(io::ErrorKind::InvalidData, error)
-                        })?;
+                    let appended: Vec<Terminal> = bincode::deserialize(raw).map_err(|error| {
+                        io::Error::new(io::ErrorKind::InvalidData, error)
+                    })?;
+                    neuron.terminals.extend(appended);
+                }
+                neuron.rebuild_terminal_idx();
+                return Ok((pool, neuron));
+            }
+
+            let mut payload = vec![0_u8; len];
+            let already = filled.saturating_sub(hdr_len).min(len);
+            if already > 0 {
+                payload[..already].copy_from_slice(&self.read_scratch[hdr_len..hdr_len + already]);
+            }
+            if already < len {
+                pread_exact(
+                    &self.reader,
+                    cursor + (hdr_len + already) as u64,
+                    &mut payload[already..],
+                )?;
+            }
+
+            if !is_delta {
+                let pool = expected_pool.unwrap_or(pool);
+                let mut neuron: Neuron = bincode::deserialize(&payload).map_err(|error| {
+                    io::Error::new(io::ErrorKind::InvalidData, error)
+                })?;
+                if Some(neuron.id) != expected_id {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "neuron id mismatch",
+                    ));
+                }
+                for raw in chain.iter().rev() {
+                    let appended: Vec<Terminal> = bincode::deserialize(raw).map_err(|error| {
+                        io::Error::new(io::ErrorKind::InvalidData, error)
+                    })?;
                     neuron.terminals.extend(appended);
                 }
                 neuron.rebuild_terminal_idx();
@@ -369,8 +583,6 @@ impl BrainContainer {
             }
             chain.push(payload);
             if base_offset == 0 || base_offset >= cursor {
-                // A base must lie EARLIER in an append-only file. Anything else
-                // is corruption or a cycle, and following it would hang a read.
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     "delta base offset does not precede its delta",
@@ -380,11 +592,112 @@ impl BrainContainer {
         }
     }
 
+    /// Stream LBA-sorted `(offset, NeuronId)` targets using 1 MiB sequential
+    /// read windows so rotational HDDs transfer contiguous multi-record spans
+    /// at full outer-platter DMA throughput (~150+ MB/s) instead of issuing one
+    /// positioned syscall per neuron. Delta chains or oversized records fall
+    /// back transparently to `read_neuron_at`.
+    pub fn read_neurons_lba_window(
+        &mut self,
+        sorted_targets: &[(u64, NeuronId)],
+        expected_pool: PoolId,
+    ) -> (Vec<Neuron>, u64) {
+        const WINDOW_BYTES: usize = 1024 * 1024;
+        let mut out = Vec::with_capacity(sorted_targets.len());
+        let mut errors = 0u64;
+        if sorted_targets.is_empty() {
+            return (out, errors);
+        }
+        let mut win_buf = vec![0_u8; WINDOW_BYTES];
+        let mut win_start = 0u64;
+        let mut win_len = 0usize;
+
+        for &(offset, expected_id) in sorted_targets {
+            // Refill sequential 1 MiB window when header falls outside current buffer
+            // or too close (< 24B) to the window tail.
+            let in_win = offset >= win_start
+                && (offset - win_start)
+                    .checked_add(24)
+                    .is_some_and(|end| end <= win_len as u64);
+            if !in_win {
+                win_start = offset;
+                win_len = 0;
+                while win_len < WINDOW_BYTES {
+                    match pread_file(
+                        &self.reader,
+                        win_start + win_len as u64,
+                        &mut win_buf[win_len..],
+                    ) {
+                        Ok(0) => break,
+                        Ok(n) => win_len += n,
+                        Err(_) => break,
+                    }
+                }
+            }
+
+            let rel = (offset.saturating_sub(win_start)) as usize;
+            if rel + 24 <= win_len && &win_buf[rel..rel + 8] == NEURON_RECORD {
+                let pool = u32::from_le_bytes(win_buf[rel + 8..rel + 12].try_into().unwrap());
+                let id = u32::from_le_bytes(win_buf[rel + 12..rel + 16].try_into().unwrap());
+                let body_len =
+                    u64::from_le_bytes(win_buf[rel + 16..rel + 24].try_into().unwrap());
+                if let Ok(blen) = usize::try_from(body_len) {
+                    // If the header fit in this window and body <= WINDOW_BYTES - 24
+                    // but straddled the 1 MiB boundary, slide the window to `offset` once!
+                    if rel > 0 && rel + 24 + blen > win_len && 24 + blen <= WINDOW_BYTES {
+                        win_start = offset;
+                        win_len = 0;
+                        while win_len < WINDOW_BYTES {
+                            match pread_file(
+                                &self.reader,
+                                win_start + win_len as u64,
+                                &mut win_buf[win_len..],
+                            ) {
+                                Ok(0) => break,
+                                Ok(n) => win_len += n,
+                                Err(_) => break,
+                            }
+                        }
+                    }
+                    let rel2 = (offset.saturating_sub(win_start)) as usize;
+                    if rel2 + 24 + blen <= win_len
+                        && &win_buf[rel2..rel2 + 8] == NEURON_RECORD
+                    {
+                        if pool == expected_pool && id == expected_id {
+                            match bincode::deserialize::<Neuron>(
+                                &win_buf[rel2 + 24..rel2 + 24 + blen],
+                            ) {
+                                Ok(mut neuron) if neuron.id == expected_id => {
+                                    neuron.rebuild_terminal_idx();
+                                    out.push(neuron);
+                                }
+                                _ => errors += 1,
+                            }
+                        } else {
+                            errors += 1;
+                        }
+                        continue;
+                    }
+                }
+            }
+
+            // Fallback for delta chains or >1 MiB bodies.
+            match self.read_neuron_at(offset) {
+                Ok((pool_id, neuron)) if pool_id == expected_pool && neuron.id == expected_id => {
+                    out.push(neuron);
+                }
+                Ok(_) | Err(_) => errors += 1,
+            }
+        }
+        (out, errors)
+    }
+
     /// Read the bincode prefix through `members` and deliberately leave the
     /// terminal vector on disk. `Neuron`'s persisted prefix is fixed-width
     /// bincode data except for the label and member vector; skipped runtime
     /// fields do not participate in this layout.
     pub(crate) fn read_neuron_shape_at(&mut self, offset: u64) -> io::Result<NeuronShapeRecord> {
+        self.cursor_at_end = false;
         self.file.seek(SeekFrom::Start(offset))?;
         let mut marker = [0_u8; 8];
         let mut pool_raw = [0_u8; 4];
@@ -499,10 +812,13 @@ impl BrainContainer {
         self.file.seek(SeekFrom::Start(offset + 16))?;
         self.file.write_all(&len.to_le_bytes())?;
         self.file.seek(SeekFrom::Start(end))?;
+        self.write_end = end;
+        self.cursor_at_end = true;
         Ok(AuxiliaryRecordRef { offset, len })
     }
 
     pub fn read_auxiliary(&mut self, reference: AuxiliaryRecordRef) -> io::Result<Vec<u8>> {
+        self.cursor_at_end = false;
         self.file.seek(SeekFrom::Start(reference.offset))?;
         let mut marker = [0_u8; 8];
         let mut pool = [0_u8; 4];
@@ -530,6 +846,11 @@ impl BrainContainer {
 
     /// Read a bounded slice from an auxiliary body without hydrating the
     /// complete record. `relative_offset` is measured from the body start.
+    ///
+    /// Small reads go through a 16 x 16 KB (256 KB ceiling) LRU page cache
+    /// keyed by `(reference.offset, page_idx)` so hash-chain and bucket walks
+    /// do not issue two kernel syscalls (`seek` + `read_exact`) per 8-24 byte
+    /// hop. Coherent with `write_auxiliary_exact`.
     pub fn read_auxiliary_exact(
         &mut self,
         reference: AuxiliaryRecordRef,
@@ -547,9 +868,81 @@ impl BrainContainer {
                 "auxiliary read exceeds record body",
             ));
         }
-        self.file
-            .seek(SeekFrom::Start(reference.offset + 24 + relative_offset))?;
-        self.file.read_exact(body)
+        if body.is_empty() {
+            return Ok(());
+        }
+        let page_bytes = self.aux_page_bytes;
+        let cache_slots = self.aux_cache_slots;
+        if body.len() > page_bytes {
+            return pread_exact(
+                &self.reader,
+                reference.offset + 24 + relative_offset,
+                body,
+            );
+        }
+        let mut cursor = relative_offset;
+        let mut filled = 0usize;
+        while filled < body.len() {
+            let page_idx = cursor / page_bytes as u64;
+            let page_start = page_idx * page_bytes as u64;
+            let in_page = (cursor - page_start) as usize;
+            let hit_pos = self
+                .aux_cache
+                .iter()
+                .position(|e| e.aux_offset == reference.offset && e.page_idx == page_idx);
+            let slot_idx = match hit_pos {
+                Some(idx) => idx,
+                None => {
+                    let page_len =
+                        (reference.len - page_start).min(page_bytes as u64) as usize;
+                    let mut buf = vec![0_u8; page_len];
+                    pread_exact(
+                        &self.reader,
+                        reference.offset + 24 + page_start,
+                        &mut buf,
+                    )?;
+                    if self.aux_cache.len() < cache_slots {
+                        self.aux_cache.push(AuxPageEntry {
+                            aux_offset: reference.offset,
+                            page_idx,
+                            stamp: 0,
+                            data: buf,
+                        });
+                        self.aux_cache.len() - 1
+                    } else {
+                        let evict_idx = self
+                            .aux_cache
+                            .iter()
+                            .enumerate()
+                            .min_by_key(|(_, e)| e.stamp)
+                            .map(|(i, _)| i)
+                            .unwrap_or(0);
+                        self.aux_cache[evict_idx] = AuxPageEntry {
+                            aux_offset: reference.offset,
+                            page_idx,
+                            stamp: 0,
+                            data: buf,
+                        };
+                        evict_idx
+                    }
+                }
+            };
+            self.aux_cache_clock = self.aux_cache_clock.wrapping_add(1);
+            let entry = &mut self.aux_cache[slot_idx];
+            entry.stamp = self.aux_cache_clock;
+            let avail = entry.data.len().saturating_sub(in_page);
+            let take = avail.min(body.len() - filled);
+            if take == 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "auxiliary page shorter than requested slice",
+                ));
+            }
+            body[filled..filled + take].copy_from_slice(&entry.data[in_page..in_page + take]);
+            filled += take;
+            cursor += take as u64;
+        }
+        Ok(())
     }
 
     /// Update a bounded slice of an auxiliary body in place. Auxiliary
@@ -572,9 +965,21 @@ impl BrainContainer {
                 "auxiliary write exceeds record body",
             ));
         }
+        let page_bytes = self.aux_page_bytes;
+        self.cursor_at_end = false;
         self.file
             .seek(SeekFrom::Start(reference.offset + 24 + relative_offset))?;
-        self.file.write_all(body)
+        self.file.write_all(body)?;
+        if !body.is_empty() {
+            let first_page = relative_offset / page_bytes as u64;
+            let last_page = (end - 1) / page_bytes as u64;
+            self.aux_cache.retain(|e| {
+                !(e.aux_offset == reference.offset
+                    && e.page_idx >= first_page
+                    && e.page_idx <= last_page)
+            });
+        }
+        Ok(())
     }
 
     /// Make a manifest current only after its complete body is durable.
@@ -587,12 +992,14 @@ impl BrainContainer {
         self.file.write_all(&(body.len() as u64).to_le_bytes())?;
         self.file.write_all(&body)?;
         self.file.sync_data()?;
+        self.write_end = offset + 16 + body.len() as u64;
 
         let slot_at = if manifest.generation % 2 == 0 {
             SLOT_A
         } else {
             SLOT_B
         };
+        self.cursor_at_end = false;
         self.file.seek(SeekFrom::Start(slot_at))?;
         self.file.write_all(&manifest.generation.to_le_bytes())?;
         self.file.write_all(&offset.to_le_bytes())?;
@@ -638,7 +1045,7 @@ impl BrainContainer {
         // Folding here is also what keeps the format from leaking: a compacted
         // container holds only full bodies, so a guard clone of it can never
         // contain a chain, and an older binary can still read it.
-        let (is_delta, ..) = self.read_record_header(offset)?;
+        let (is_delta, ..) = self.pread_record_header(offset)?;
         if !is_delta {
             return self
                 .copy_record_into(offset, NEURON_RECORD, destination, buffer)
@@ -652,9 +1059,8 @@ impl BrainContainer {
 
     /// Body length recorded in a record header, without reading the body.
     pub(crate) fn record_body_len(&mut self, offset: u64) -> io::Result<u64> {
-        self.file.seek(SeekFrom::Start(offset))?;
         let mut header = [0_u8; Self::RECORD_HEADER_BYTES as usize];
-        self.file.read_exact(&mut header)?;
+        pread_exact(&self.reader, offset, &mut header)?;
         Ok(u64::from_le_bytes(header[16..24].try_into().unwrap()))
     }
 
@@ -663,9 +1069,8 @@ impl BrainContainer {
         &mut self,
         reference: AuxiliaryRecordRef,
     ) -> io::Result<(PoolId, u32)> {
-        self.file.seek(SeekFrom::Start(reference.offset))?;
         let mut header = [0_u8; Self::RECORD_HEADER_BYTES as usize];
-        self.file.read_exact(&mut header)?;
+        pread_exact(&self.reader, reference.offset, &mut header)?;
         if &header[0..8] != AUXILIARY_RECORD {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -714,9 +1119,11 @@ impl BrainContainer {
         let take = (reference.len as usize).min(limit);
         let mut body = vec![0_u8; take];
         if take > 0 {
-            self.file
-                .seek(SeekFrom::Start(reference.offset + Self::RECORD_HEADER_BYTES))?;
-            self.file.read_exact(&mut body)?;
+            pread_exact(
+                &self.reader,
+                reference.offset + Self::RECORD_HEADER_BYTES,
+                &mut body,
+            )?;
         }
         Ok(body)
     }
@@ -730,6 +1137,7 @@ impl BrainContainer {
         destination: &mut BrainContainer,
         buffer: &mut [u8],
     ) -> io::Result<(u64, u64)> {
+        self.cursor_at_end = false;
         self.file.seek(SeekFrom::Start(offset))?;
         let mut header = [0_u8; Self::RECORD_HEADER_BYTES as usize];
         self.file.read_exact(&mut header)?;
@@ -750,6 +1158,8 @@ impl BrainContainer {
             destination.file.write_all(slice)?;
             remaining -= take as u64;
         }
+        destination.write_end = new_offset + Self::RECORD_HEADER_BYTES + body_len;
+        destination.cursor_at_end = true;
         Ok((new_offset, body_len))
     }
 

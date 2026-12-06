@@ -652,9 +652,8 @@ def start_node(cfg: dict, log: Logger) -> int | None:
         # NOT kill the node.
         creation = 0
         if os.name == "nt":
-            DETACHED_PROCESS = 0x00000008
             CREATE_NEW_PROCESS_GROUP = 0x00000200
-            creation = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+            creation = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
         with open(stdout_path, "ab") as outf, open(stderr_path, "ab") as errf:
             proc = subprocess.Popen(
                 [binary, *node_args],
@@ -765,9 +764,8 @@ def start_django(cfg: dict, log: Logger) -> int | None:
     try:
         creation = 0
         if os.name == "nt":
-            DETACHED_PROCESS = 0x00000008
             CREATE_NEW_PROCESS_GROUP = 0x00000200
-            creation = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+            creation = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
         with open(stdout_path, "ab") as outf, open(stderr_path, "ab") as errf:
             proc = subprocess.Popen(
                 [python, launcher],
@@ -914,9 +912,8 @@ def start_crypto_service(cfg: dict, service: dict, log: Logger) -> int | None:
     try:
         creation = 0
         if os.name == "nt":
-            DETACHED_PROCESS = 0x00000008
             CREATE_NEW_PROCESS_GROUP = 0x00000200
-            creation = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+            creation = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
         with open(log_dir / f"{stem}.log", "ab") as outf, \
              open(log_dir / f"{stem}.err", "ab") as errf:
             proc = subprocess.Popen(
@@ -1045,9 +1042,8 @@ def start_training(cfg: dict, log: Logger) -> int | None:
     try:
         creation = 0
         if os.name == "nt":
-            DETACHED_PROCESS = 0x00000008
             CREATE_NEW_PROCESS_GROUP = 0x00000200
-            creation = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+            creation = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
         with open(stdout_path, "ab") as outf:
             proc = subprocess.Popen(
                 args, cwd=str(PROJECT_ROOT), env=env,

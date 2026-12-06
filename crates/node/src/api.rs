@@ -170,6 +170,8 @@ struct ApiState {
     /// Most recent EnvironmentSnapshot received via /neuro/train.
     /// Served by GET /neuro/symbols/live for real-time world viewer animation.
     live_snapshot: Arc<Mutex<Option<EnvironmentSnapshot>>>,
+    /// Persistent, P2P-networkable 3D mesh & UV bank paired with multi_pool.
+    mesh_bank: Arc<crate::mesh_bank::MeshBank>,
 }
 
 /// Minimum peak `txt:word_*` activation required to emit an answer.
@@ -1057,6 +1059,7 @@ pub fn run_api(mut config: NodeConfig, addr: SocketAddr) -> Result<()> {
         layered_physiology:   Arc::new(Mutex::new(LayeredPhysiologyRuntime::new(LayeredPhysiologyConfig::default()))),
         brain:                brain_arc.clone(),
         live_snapshot:        Arc::new(Mutex::new(None)),
+        mesh_bank:            Arc::new(crate::mesh_bank::MeshBank::open(&resolved_data_dir)),
     };
     let data_limit = if config.data.enabled {
         config.data.max_payload_bytes.saturating_mul(2)
@@ -1238,6 +1241,12 @@ pub fn run_api(mut config: NodeConfig, addr: SocketAddr) -> Result<()> {
         // associations so the renderer can colour each body part with what the
         // fabric actually learned from the video, not hard-coded browns.
         .route("/neuro/world3d",        get(neuro_world3d))
+        .route("/mesh/stats",           get(mesh_stats))
+        .route("/mesh/manifest",        get(mesh_manifest))
+        .route("/mesh/ingest",          post(mesh_ingest))
+        .route("/mesh/delta/export",    post(mesh_delta_export))
+        .route("/mesh/delta/apply",     post(mesh_delta_apply))
+        .route("/mesh/sync_peer",       post(mesh_sync_peer))
         .route("/mesh/synthesize",      post(mesh_synthesize))
         .route("/mesh/from_image",      post(mesh_from_image))
         .route("/mesh/template",        get(mesh_template))
@@ -8925,7 +8934,15 @@ async fn neuro_checkpoint(
     let mp_hot_dir  = node_data_dir().join("multi_pool_hot");
     let mp_cross    = node_data_dir().join("multi_pool_cross.json");
     let neuro = state.neuro.clone();
+    let mesh_bank = state.mesh_bank.clone();
+    {
+        let mut brain = state.brain.lock().await;
+        if brain.uses_wbrain_storage() {
+            let _ = brain.serialize_all_neurons_for_idle();
+        }
+    }
     let (pool_res, mp_hot_res, mp_cross_res) = tokio::task::spawn_blocking(move || {
+        let _ = mesh_bank.save_manifest();
         let pool_res     = neuro.save_pool();
         let mp_hot_res   = neuro.multi_pool_save_hot_tiers(&mp_hot_dir);
         let mp_cross_res = neuro.multi_pool_save_cross_synapses(&mp_cross);
@@ -8963,7 +8980,15 @@ async fn graceful_shutdown(
     let mp_hot_dir = node_data_dir().join("multi_pool_hot");
     let mp_cross   = node_data_dir().join("multi_pool_cross.json");
     let neuro = state.neuro.clone();
+    let mesh_bank = state.mesh_bank.clone();
+    {
+        let mut brain = state.brain.lock().await;
+        if brain.uses_wbrain_storage() {
+            let _ = brain.serialize_all_neurons_for_idle();
+        }
+    }
     let save_result = tokio::task::spawn_blocking(move || {
+        let _ = mesh_bank.save_manifest();
         let pool_res     = neuro.save_pool();
         let mp_hot_res   = neuro.multi_pool_save_hot_tiers(&mp_hot_dir);
         let mp_cross_res = neuro.multi_pool_save_cross_synapses(&mp_cross);
@@ -10130,9 +10155,209 @@ fn snapshot_to_mesh_points(
         .collect()
 }
 
+/// GET /mesh/stats
+async fn mesh_stats(
+    State(state): State<ApiState>,
+) -> (StatusCode, Json<serde_json::Value>) {
+    (StatusCode::OK, Json(state.mesh_bank.stats(&state.node_id)))
+}
+
+/// GET /mesh/manifest
+async fn mesh_manifest(
+    State(state): State<ApiState>,
+) -> (StatusCode, Json<serde_json::Value>) {
+    (StatusCode::OK, Json(state.mesh_bank.manifest_summary()))
+}
+
+/// POST /mesh/ingest
+/// Ingest one or more normalized 3D meshes with UV maps, PNG albedo textures,
+/// and CC0/CC-BY-4.0 provenance into the persistent MeshBank + multi_pool fabric.
+async fn mesh_ingest(
+    State(state): State<ApiState>,
+    Json(req): Json<crate::mesh_bank::MeshIngestBatchReq>,
+) -> (StatusCode, Json<serde_json::Value>) {
+    let bank = state.mesh_bank.clone();
+    let neuro = state.neuro.clone();
+    let node_id = state.node_id.clone();
+    let res = tokio::task::spawn_blocking(move || bank.ingest_batch(&neuro, &node_id, req)).await;
+    match res {
+        Ok(Ok(val)) => (StatusCode::OK, Json(val)),
+        Ok(Err(err)) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "ok": false, "error": err }))),
+        Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "ok": false, "error": err.to_string() }))),
+    }
+}
+
+/// POST /mesh/delta/export
+async fn mesh_delta_export(
+    State(state): State<ApiState>,
+    Json(req): Json<crate::mesh_bank::MeshDeltaExportReq>,
+) -> (StatusCode, Json<serde_json::Value>) {
+    let bank = state.mesh_bank.clone();
+    let neuro = state.neuro.clone();
+    let node_id = state.node_id.clone();
+    let res = tokio::task::spawn_blocking(move || bank.export_delta(&neuro, &node_id, &req)).await;
+    match res {
+        Ok(Ok(payload)) => (StatusCode::OK, Json(serde_json::to_value(payload).unwrap_or_default())),
+        Ok(Err(err)) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": err }))),
+        Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "error": err.to_string() }))),
+    }
+}
+
+/// POST /mesh/delta/apply
+async fn mesh_delta_apply(
+    State(state): State<ApiState>,
+    Json(payload): Json<crate::mesh_bank::MeshDeltaPayload>,
+) -> (StatusCode, Json<serde_json::Value>) {
+    let bank = state.mesh_bank.clone();
+    let neuro = state.neuro.clone();
+    let res = tokio::task::spawn_blocking(move || bank.apply_delta(&neuro, payload)).await;
+    match res {
+        Ok(Ok(val)) => (StatusCode::OK, Json(val)),
+        Ok(Err(err)) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "ok": false, "error": err }))),
+        Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "ok": false, "error": err.to_string() }))),
+    }
+}
+
+#[derive(Deserialize)]
+struct MeshSyncPeerReq {
+    peer_origin: String,
+    #[serde(default = "default_mesh_sync_push")]
+    push: bool,
+}
+fn default_mesh_sync_push() -> bool { true }
+
+/// POST /mesh/sync_peer
+/// Bidirectional P2P 3D mesh + UV + provenance + multi_pool delta sync with a peer W1z4rD node.
+async fn mesh_sync_peer(
+    State(state): State<ApiState>,
+    Json(req): Json<MeshSyncPeerReq>,
+) -> (StatusCode, Json<serde_json::Value>) {
+    let origin = req.peer_origin.trim().trim_end_matches('/').to_string();
+    if !(origin.starts_with("http://") || origin.starts_with("https://")) || origin.contains('@') || origin.contains('?') || origin.contains('#') {
+        return (StatusCode::BAD_REQUEST, Json(serde_json::json!({
+            "ok": false,
+            "error": "peer_origin must be an http(s)://host:port endpoint without credentials or query parameters"
+        })));
+    }
+    let client = match reqwest::Client::builder().timeout(std::time::Duration::from_secs(60)).build() {
+        Ok(c) => c,
+        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "ok": false, "error": e.to_string() }))),
+    };
+
+    // 1. Pull missing 3D assets + multi_pool delta from peer in bounded pages
+    let mut pulled_assets = 0usize;
+    let mut first_page = true;
+    for _page in 0..64 {
+        let known = state.mesh_bank.known_hashes();
+        let export_req = crate::mesh_bank::MeshDeltaExportReq {
+            known_hashes: known,
+            limit: 32,
+            include_multi_pool: first_page,
+        };
+        let resp = match client.post(format!("{origin}/mesh/delta/export")).json(&export_req).send().await {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r) => return (StatusCode::BAD_GATEWAY, Json(serde_json::json!({
+                "ok": false,
+                "error": format!("peer returned HTTP {} on /mesh/delta/export", r.status())
+            }))),
+            Err(e) => return (StatusCode::BAD_GATEWAY, Json(serde_json::json!({
+                "ok": false,
+                "error": format!("failed to reach peer {origin}: {e}")
+            }))),
+        };
+        let payload: crate::mesh_bank::MeshDeltaPayload = match resp.json().await {
+            Ok(p) => p,
+            Err(e) => return (StatusCode::BAD_GATEWAY, Json(serde_json::json!({
+                "ok": false,
+                "error": format!("invalid delta payload from peer: {e}")
+            }))),
+        };
+        let has_more = payload.has_more;
+        let batch_len = payload.assets.len();
+        first_page = false;
+        if batch_len == 0 && payload.multi_pool_delta.is_none() {
+            break;
+        }
+        let bank = state.mesh_bank.clone();
+        let neuro = state.neuro.clone();
+        match tokio::task::spawn_blocking(move || bank.apply_delta(&neuro, payload)).await {
+            Ok(Ok(summary)) => {
+                pulled_assets += summary.get("assets_applied").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            }
+            Ok(Err(err)) => return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "ok": false, "error": err }))),
+            Err(err) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "ok": false, "error": err.to_string() }))),
+        }
+        if !has_more || batch_len == 0 {
+            break;
+        }
+    }
+
+    // 2. Optionally push our missing 3D assets + multi_pool delta to peer
+    let mut pushed_assets = 0usize;
+    if req.push {
+        let peer_known: Vec<String> = match client.get(format!("{origin}/mesh/manifest")).send().await {
+            Ok(r) if r.status().is_success() => {
+                let v: serde_json::Value = r.json().await.unwrap_or_default();
+                v.get("assets")
+                    .and_then(|a| a.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|item| item.get("content_hash").and_then(|h| h.as_str()).map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            }
+            _ => Vec::new(),
+        };
+        let mut known_set = peer_known;
+        let mut include_mp = true;
+        for _page in 0..64 {
+            let bank = state.mesh_bank.clone();
+            let neuro = state.neuro.clone();
+            let node_id = state.node_id.clone();
+            let export_req = crate::mesh_bank::MeshDeltaExportReq {
+                known_hashes: known_set.clone(),
+                limit: 32,
+                include_multi_pool: include_mp,
+            };
+            let payload = match tokio::task::spawn_blocking(move || bank.export_delta(&neuro, &node_id, &export_req)).await {
+                Ok(Ok(p)) => p,
+                _ => break,
+            };
+            include_mp = false;
+            if payload.assets.is_empty() && payload.multi_pool_delta.is_none() {
+                break;
+            }
+            let has_more = payload.has_more;
+            for a in &payload.assets {
+                known_set.push(a.content_hash.clone());
+            }
+            if let Ok(r) = client.post(format!("{origin}/mesh/delta/apply")).json(&payload).send().await {
+                if let Ok(v) = r.json::<serde_json::Value>().await {
+                    pushed_assets += v.get("assets_applied").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
+                }
+            } else {
+                break;
+            }
+            if !has_more {
+                break;
+            }
+        }
+    }
+
+    (StatusCode::OK, Json(serde_json::json!({
+        "ok": true,
+        "peer": origin,
+        "pulled_assets": pulled_assets,
+        "pushed_assets": pushed_assets,
+        "local_total_assets": state.mesh_bank.asset_count(),
+    })))
+}
+
 /// POST /mesh/synthesize
-/// Activate the neural fabric with a text query, read the centroid positions
-/// of activated labels, synthesize a 3-D mesh, and return OBJ (or JSON).
+/// Activate the neural fabric with a plain-English query, compose grounded 3-D
+/// textured meshes with UV maps + GroundingReport from MeshBank + multi_pool,
+/// or fall back to legacy centroid hull only when MeshBank is empty.
 async fn mesh_synthesize(
     State(state): State<ApiState>,
     Json(req): Json<MeshSynthesizeReq>,
@@ -10140,6 +10365,65 @@ async fn mesh_synthesize(
     if req.query.trim().is_empty() {
         return (StatusCode::BAD_REQUEST,
             Json(serde_json::json!({ "error": "query must not be empty" })));
+    }
+
+    if state.mesh_bank.asset_count() > 0 {
+        let bank = state.mesh_bank.clone();
+        let neuro = state.neuro.clone();
+        let node_id = state.node_id.clone();
+        let query = req.query.clone();
+        let hops = req.hops;
+        let min_act = req.min_activation;
+        let synth_res = tokio::task::spawn_blocking(move || {
+            bank.synthesize_prompt(&neuro, &node_id, &query, hops, min_act)
+        }).await;
+
+        match synth_res {
+            Ok(Ok(Some(pkg))) => {
+                if !pkg.grounding.grounded {
+                    return (StatusCode::OK, Json(serde_json::json!({
+                        "mesh": null,
+                        "reason": pkg.grounding.reason.clone().unwrap_or_else(|| "no matching 3D concept in local model".to_string()),
+                        "grounding": pkg.grounding,
+                    })));
+                }
+                if req.format == "json" {
+                    return (StatusCode::OK, Json(serde_json::json!({
+                        "verts":        pkg.verts,
+                        "normals":      pkg.normals,
+                        "uvs":          pkg.uvs,
+                        "faces":        pkg.faces,
+                        "colors":       pkg.colors,
+                        "groups":       pkg.groups,
+                        "vertex_count": pkg.vertex_count,
+                        "face_count":   pkg.face_count,
+                        "obj":          pkg.obj,
+                        "mtl":          pkg.mtl,
+                        "albedo_b64":   pkg.albedo_b64,
+                        "uv_layout_b64": pkg.uv_layout_b64,
+                        "grounding":    pkg.grounding,
+                        "credits":      pkg.credits,
+                    })));
+                }
+                return (StatusCode::OK, Json(serde_json::json!({
+                    "obj":          pkg.obj,
+                    "mtl":          pkg.mtl,
+                    "albedo_b64":   pkg.albedo_b64,
+                    "uv_layout_b64": pkg.uv_layout_b64,
+                    "vertex_count": pkg.vertex_count,
+                    "face_count":   pkg.face_count,
+                    "grounding":    pkg.grounding,
+                    "credits":      pkg.credits,
+                })));
+            }
+            Ok(Ok(None)) => {}
+            Ok(Err(err)) => {
+                return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": err })));
+            }
+            Err(err) => {
+                return (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "error": err.to_string() })));
+            }
+        }
     }
 
     // Encode query → seed labels

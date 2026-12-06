@@ -633,6 +633,26 @@ impl TieredStore {
 
     /// Local node id.
     pub fn local_node(&self) -> NodeId { self.local_node }
+
+    /// Number of nodes currently in the placement ring.
+    pub fn ring_len(&self) -> usize { self.ring.read().len() }
+
+    /// Attempt to push `n` to its authoritative remote peer when
+    /// `compute_home(id) != local_node`. Returns `true` iff the peer
+    /// acknowledged successful receipt; returns `false` if `id` is
+    /// local-home or the peer transport failed, allowing callers (such as
+    /// `.wbrain`-backed pools) to fall back to local storage safely.
+    pub fn try_put_remote(&self, id: NeuronId, n: Neuron) -> bool {
+        let home = self.compute_home(id);
+        if home == self.local_node {
+            return false;
+        }
+        let remotes = self.remotes.read();
+        match remotes.get(&home) {
+            Some(r) => r.put_checked(id, n),
+            None => false,
+        }
+    }
 }
 
 impl NeuronStore for TieredStore {
@@ -758,6 +778,18 @@ pub struct RemoteNodeStore {
 impl RemoteNodeStore {
     pub fn new(transport: Arc<dyn RemoteTransport>, pool_id: PoolId, peer_node: NodeId) -> Self {
         Self { transport, pool_id, peer_node }
+    }
+
+    pub fn put_checked(&self, id: NeuronId, mut n: Neuron) -> bool {
+        if n.id != id { n.id = id; }
+        let ok = self.transport.put_neuron(self.pool_id, n);
+        if !ok {
+            tracing::warn!(
+                "RemoteNodeStore::put(pool={}, id={}, peer=node{}) failed",
+                self.pool_id, id, self.peer_node.0,
+            );
+        }
+        ok
     }
 }
 

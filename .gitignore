@@ -139,3 +139,7 @@ node_modules/
 credentials*.json
 service-account*.json
 *.xlsx
+
+# Local cold-archive manifests & pointers
+/COLD_ARCHIVE_MANIFEST.json
+/COLD_ARCHIVE_LOCATION.txt

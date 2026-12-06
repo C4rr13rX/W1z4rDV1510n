@@ -343,6 +343,45 @@ impl NeuronSlots {
         }
     }
 
+    /// Ensure logical slot `index` exists as a sleeping (non-resident) slot
+    /// without allocating placeholder `Neuron` structs for unowned gap IDs.
+    fn ensure_sleeping_slot(&mut self, index: usize, kind: NeuronKind, is_concept: bool, born_tick: u64) {
+        match self {
+            Self::Dense {
+                slots,
+                kinds,
+                concepts,
+                born_ticks,
+            } => {
+                while slots.len() <= index {
+                    slots.push(None);
+                    kinds.push(NeuronKind::Excitatory);
+                    concepts.push(false);
+                    born_ticks.push(0);
+                }
+                slots[index] = None;
+                kinds[index] = kind;
+                concepts[index] = is_concept;
+                born_ticks[index] = born_tick;
+            }
+            Self::Paged {
+                slot_count,
+                concept_count,
+                residents,
+            } => {
+                let was_resident_concept = residents
+                    .remove(&(index as NeuronId))
+                    .is_some_and(|n| !n.is_atom());
+                if index >= *slot_count && is_concept {
+                    *concept_count += 1;
+                } else if was_resident_concept && !is_concept {
+                    *concept_count = concept_count.saturating_sub(1);
+                }
+                *slot_count = (*slot_count).max(index + 1);
+            }
+        }
+    }
+
     fn iter(&self) -> Box<dyn Iterator<Item = &Neuron> + '_> {
         match self {
             Self::Dense { slots, .. } => Box::new(slots.iter().filter_map(|slot| slot.as_deref())),
@@ -1838,6 +1877,10 @@ pub struct Pool {
     /// potentially enormous terminal payload. A full-access request upgrades
     /// the stub through `ensure_loaded`; request cleanup drops it outright.
     shape_only_residents: AHashSet<NeuronId>,
+    /// Neurons whose authoritative body was shipped to a remote cluster peer
+    /// via `TieredStore` during online eviction, avoiding duplicate local
+    /// `.wbrain` writes when running in multi-node cluster mode.
+    remote_evicted: AHashSet<NeuronId>,
     /// Neurons brought into RAM by the current read-only inference scope.
     /// Pre-existing residents may contain uncheckpointed training changes,
     /// so request cleanup must never discard them.
@@ -1916,6 +1959,15 @@ pub struct Pool {
     /// serialised — a restored pool re-derives it the next time training
     /// offers a terminal a saturated atom cannot hold.
     atom_fanout_overflow: AHashMap<NeuronId, Vec<NeuronRef>>,
+    /// Bitmask of immediate member lengths (< 128) ever registered in
+    /// `concept_sequence_to_id` during this session. Kept across
+    /// `serialize_all_neurons_for_idle` so `collapse_tail_to_concept` and
+    /// prediction activation skip lengths that were never promoted instead of
+    /// issuing up to 63 cold-index lookups per observed atom.
+    concept_sequence_len_mask: u128,
+    /// True when reopened from a `.wbrain` store that already has a cold
+    /// concept index whose member lengths were not observed in this process.
+    has_unindexed_cold_concepts: bool,
 }
 
 /// Borrowed, wire-compatible view of [`crate::persistence::PoolSnapshot`].
@@ -1998,12 +2050,15 @@ impl Pool {
             tiered_store: None,
             wbrain_store: None,
             shape_only_residents: AHashSet::new(),
+            remote_evicted: AHashSet::new(),
             read_only_inference_active: false,
             emergence_suppressed: false,
             read_only_inference_residents: AHashSet::new(),
             cold_offsets: AHashMap::new(),
             evicted: AHashSet::new(),
             atom_fanout_overflow: AHashMap::new(),
+            concept_sequence_len_mask: 0,
+            has_unindexed_cold_concepts: false,
         }
     }
 
@@ -2072,6 +2127,9 @@ impl Pool {
     /// O(1) lookup.  Iteration paths use this to skip placeholder
     /// entries in `neurons` for IDs that have been paged out.
     pub fn is_evicted(&self, id: NeuronId) -> bool {
+        if self.remote_evicted.contains(&id) {
+            return true;
+        }
         if self.wbrain_store.is_some() {
             (id as usize) < self.neurons.len() && self.neurons.get(id as usize).is_none()
         } else {
@@ -2150,15 +2208,44 @@ impl Pool {
             return Ok(false);
         }
 
-        // Choose backend: the single-file local store is authoritative when
-        // attached, followed by the distributed and legacy paths.
-        let used_wbrain = if let Some(store) = self.wbrain_store.clone() {
-            store.persist_sleeping(n)?;
+        // Distributed cluster routing: when a multi-node TieredStore is
+        // attached and this non-atom neuron's home is a remote peer, ship it
+        // to its shard owner first so local disk doesn't bear every peer's
+        // shards.  If the peer is temporarily unreachable, seamlessly fall
+        // back to local `.wbrain` / `ColdTier` so zero data is ever lost.
+        let shipped_remote = if !n.is_atom() {
+            if let Some(tiered) = self.tiered_store.clone() {
+                if tiered.ring_len() > 1 && tiered.compute_home(id) != tiered.local_node() {
+                    tiered.try_put_remote(id, n.clone())
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+
+        let is_multi_node = self
+            .tiered_store
+            .as_ref()
+            .is_some_and(|t| t.ring_len() > 1);
+        let used_wbrain = if shipped_remote {
+            false
+        } else if let Some(store) = self.wbrain_store.clone() {
+            if is_multi_node {
+                store.persist_sleeping_sparse(n)?;
+            } else {
+                store.persist_sleeping(n)?;
+            }
             true
         } else {
             false
         };
-        let used_tiered = if used_wbrain {
+        let used_tiered = if shipped_remote {
+            true
+        } else if used_wbrain {
             false
         } else if let Some(store) = self.tiered_store.clone() {
             store.put(id, n.clone());
@@ -2171,10 +2258,13 @@ impl Pool {
             false
         };
 
-        if used_wbrain {
-            // The complete body is durable. Remove this one allocation from
-            // RAM; the stable address remains as a null pointer in
-            // `NeuronSlots`. No per-neuron sentinel survives sleep.
+        if shipped_remote {
+            self.remote_evicted.insert(id);
+        }
+
+        if used_wbrain || (shipped_remote && self.wbrain_store.is_some()) {
+            // The complete body is durable (locally or on its remote shard
+            // owner). Remove this allocation from RAM.
             let removed = self
                 .neurons
                 .sleep(id as usize)
@@ -2237,15 +2327,49 @@ impl Pool {
         // It routes through local cold disk OR a remote peer depending
         // on the placement policy.  When absent, fall back to the
         // §17.4 cold-tier + cold_offsets path.
-        let restored: Neuron = if let Some(store) = self.wbrain_store.clone() {
-            let neuron = store.get(id).ok_or_else(|| {
-                std::io::Error::new(
+        let was_remote_evicted = self.remote_evicted.contains(&id);
+        let restored: Neuron = if was_remote_evicted {
+            if let Some(tiered) = self.tiered_store.clone() {
+                if let Some(n) = tiered.get(id) {
+                    n
+                } else if let Some(store) = self.wbrain_store.clone() {
+                    let neuron = store.get(id).ok_or_else(|| {
+                        std::io::Error::new(
+                            std::io::ErrorKind::NotFound,
+                            format!("remote+local store missing neuron id {}", id),
+                        )
+                    })?;
+                    store.release_cached(id);
+                    neuron
+                } else {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::NotFound,
+                        format!("remote tiered_store has no neuron id {}", id),
+                    ));
+                }
+            } else {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    format!("remote_evicted neuron {} has no tiered_store", id),
+                ));
+            }
+        } else if let Some(store) = self.wbrain_store.clone() {
+            if let Some(neuron) = store.get(id) {
+                store.release_cached(id);
+                neuron
+            } else if let Some(tiered) = self.tiered_store.clone() {
+                tiered.get(id).ok_or_else(|| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::NotFound,
+                        format!(".wbrain and tiered_store have no neuron id {}", id),
+                    )
+                })?
+            } else {
+                return Err(std::io::Error::new(
                     std::io::ErrorKind::NotFound,
                     format!(".wbrain store has no neuron id {}", id),
-                )
-            })?;
-            store.release_cached(id);
-            neuron
+                ));
+            }
         } else if let Some(store) = self.tiered_store.clone() {
             match store.get(id) {
                 Some(n) => n,
@@ -2290,6 +2414,7 @@ impl Pool {
             }
             self.cold_offsets.remove(&id);
             self.evicted.remove(&id);
+            self.remote_evicted.remove(&id);
             if self.read_only_inference_active {
                 self.read_only_inference_residents.insert(id);
             }
@@ -2353,6 +2478,7 @@ impl Pool {
 
         self.cold_offsets.remove(&id);
         self.evicted.remove(&id);
+        self.remote_evicted.remove(&id);
         if self.read_only_inference_active {
             self.read_only_inference_residents.insert(id);
         }
@@ -2847,13 +2973,22 @@ impl Pool {
         for label in label_to_id.keys() {
             bloom.insert(label);
         }
+        let concept_sequence_to_id: AHashMap<Vec<NeuronId>, NeuronId> =
+            metadata.concept_sequence_to_id.into_iter().collect();
+        let mut concept_sequence_len_mask = 0_u128;
+        for seq in concept_sequence_to_id.keys() {
+            if seq.len() < 128 {
+                concept_sequence_len_mask |= 1_u128 << seq.len();
+            }
+        }
+        let has_unindexed_cold_concepts = metadata.legacy_concept_sequence_index.is_some();
         Ok(Self {
             config: metadata.config,
             encoding,
             neurons,
             label_to_id,
             concept_multiset_to_id: metadata.concept_multiset_to_id.into_iter().collect(),
-            concept_sequence_to_id: metadata.concept_sequence_to_id.into_iter().collect(),
+            concept_sequence_to_id,
             legacy_concept_sequence_index: metadata.legacy_concept_sequence_index,
             recent_atoms: metadata.recent_atoms,
             sequences: metadata.sequences.into_iter().collect(),
@@ -2874,6 +3009,7 @@ impl Pool {
             tiered_store: None,
             wbrain_store: Some(store),
             shape_only_residents: AHashSet::new(),
+            remote_evicted: AHashSet::new(),
             read_only_inference_active: false,
             emergence_suppressed: false,
             read_only_inference_residents: AHashSet::new(),
@@ -2881,6 +3017,8 @@ impl Pool {
             evicted: AHashSet::new(),
             decode_precision_ema: 0.0,
             atom_fanout_overflow: AHashMap::new(),
+            concept_sequence_len_mask,
+            has_unindexed_cold_concepts,
         })
     }
 
@@ -3005,22 +3143,44 @@ impl Pool {
         let id = neuron.id;
         let label = neuron.label.clone();
         let idx = id as usize;
-        // Pad with empty-label placeholders up to (but not including) idx.
-        while self.neurons.len() < idx {
-            let pid = self.neurons.len() as NeuronId;
-            // Placeholder: empty label, atom kind, no members/terminals.
-            // Not added to label_to_id (only labelled neurons enter it).
-            let placeholder = Neuron::new_atom(pid, String::new(), NeuronKind::Excitatory, 0);
-            self.neurons.push(placeholder);
-        }
-        if idx == self.neurons.len() {
-            self.neurons.push(neuron);
+        if let Some(store) = self.wbrain_store.clone() {
+            // Persist sparse shard directly into `.wbrain` without allocating
+            // thousands of dummy placeholder Neurons in RAM for unowned gap IDs.
+            let kind = neuron.kind;
+            let is_concept = !neuron.is_atom();
+            let born_tick = neuron.born_tick;
+            if let Err(e) = store.persist_sleeping_sparse(&neuron) {
+                tracing::warn!(
+                    "accept_shard_insert: .wbrain sparse persist failed for pool={} id={}: {}",
+                    self.config.id,
+                    id,
+                    e
+                );
+                return false;
+            }
+            let direct_cold = crate::store::container::hdd_mode_enabled()
+                || std::env::var("W1Z4RD_SHARD_DIRECT_COLD")
+                    .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+                    .unwrap_or(false);
+            self.neurons
+                .ensure_sleeping_slot(idx, kind, is_concept, born_tick);
+            if !direct_cold {
+                self.neurons.wake(idx, neuron);
+            }
         } else {
-            // idx < neurons.len() — overwrite the existing slot.  Could
-            // be a stale placeholder or a previously-merged neuron;
-            // peer-provided state wins.
-            self.neurons.set(idx, neuron);
+            // Legacy in-RAM / non-wbrain path: pad with empty-label placeholders.
+            while self.neurons.len() < idx {
+                let pid = self.neurons.len() as NeuronId;
+                let placeholder = Neuron::new_atom(pid, String::new(), NeuronKind::Excitatory, 0);
+                self.neurons.push(placeholder);
+            }
+            if idx == self.neurons.len() {
+                self.neurons.push(neuron);
+            } else {
+                self.neurons.set(idx, neuron);
+            }
         }
+        self.remote_evicted.remove(&id);
         if !label.is_empty() {
             self.bloom.insert(&label);
             self.label_to_id.insert(label, id);
@@ -3402,6 +3562,9 @@ impl Pool {
                 }
                 let mut matched: Option<(usize, NeuronId)> = None;
                 for len in (2..=max_len).rev() {
+                    if !self.may_have_concept_of_len(len) {
+                        continue;
+                    }
                     let start = stack.len() - len;
                     if let Some(cid) = self.concept_id_for_sequence(&stack[start..]) {
                         matched = Some((len, cid));
@@ -3654,6 +3817,7 @@ impl Pool {
         let id = self.neurons.len() as NeuronId;
         let neuron = Neuron::new_concept(id, label.clone(), NeuronKind::Excitatory, members, tick);
         let id = self.append_neuron(neuron, label);
+        self.note_concept_sequence_len(sequence.len());
         self.concept_sequence_to_id.insert(sequence.clone(), id);
         if sequence.len() <= 512 {
             self.concept_multiset_to_id.entry(sequence).or_insert(id);
@@ -3929,7 +4093,24 @@ impl Pool {
         Ok(None)
     }
 
+    #[inline]
+    fn note_concept_sequence_len(&mut self, len: usize) {
+        if len < 128 {
+            self.concept_sequence_len_mask |= 1_u128 << len;
+        }
+    }
+
+    #[inline]
+    fn may_have_concept_of_len(&self, len: usize) -> bool {
+        self.has_unindexed_cold_concepts
+            || len >= 128
+            || (self.concept_sequence_len_mask & (1_u128 << len)) != 0
+    }
+
     fn concept_id_for_sequence(&self, sequence: &[NeuronId]) -> Option<NeuronId> {
+        if !self.may_have_concept_of_len(sequence.len()) {
+            return None;
+        }
         if let Some(id) = self.concept_sequence_to_id.get(sequence) {
             return Some(*id);
         }
@@ -4033,6 +4214,7 @@ impl Pool {
         const INDEX_MAGIC: &[u8; 8] = b"W1ZCID01";
         let key = Self::atom_fanout_overflow_posting_key(atom, target_pool);
         let mut out = Vec::new();
+        let mut seen: Option<AHashSet<NeuronId>> = None;
         for reference in generations {
             let mut magic = [0_u8; 8];
             if store.read_auxiliary_exact(reference, 0, &mut magic).is_err()
@@ -4041,9 +4223,17 @@ impl Pool {
                 continue;
             }
             if let Ok(ids) = posting_index::lookup(store, reference, &key, usize::MAX) {
-                for id in ids {
-                    if !out.contains(&id) {
-                        out.push(id);
+                if ids.is_empty() {
+                    continue;
+                }
+                if out.is_empty() {
+                    out = ids;
+                } else {
+                    let set = seen.get_or_insert_with(|| out.iter().copied().collect());
+                    for id in ids {
+                        if set.insert(id) {
+                            out.push(id);
+                        }
                     }
                 }
             }
@@ -4068,6 +4258,7 @@ impl Pool {
         const INDEX_MAGIC: &[u8; 8] = b"W1ZCID01";
         let prefix = Self::atom_fanout_overflow_posting_prefix(atom);
         let mut out = Vec::new();
+        let mut seen = AHashSet::new();
         for reference in generations {
             let mut magic = [0_u8; 8];
             if store.read_auxiliary_exact(reference, 0, &mut magic).is_err()
@@ -4079,7 +4270,7 @@ impl Pool {
                 if key.len() == 9 {
                     let pool = PoolId::from_le_bytes(key[5..9].try_into().unwrap());
                     let target = NeuronRef::new(pool, neuron);
-                    if !out.contains(&target) {
+                    if seen.insert(target) {
                         out.push(target);
                     }
                 }
@@ -4322,6 +4513,28 @@ impl Pool {
         out
     }
 
+    /// Exact binding-route count when all terminals and overflow entries are
+    /// resident in RAM (no cold storage tier attached), without allocating.
+    pub(crate) fn resident_binding_route_count(
+        &self,
+        neuron: NeuronId,
+        binding_pool: PoolId,
+    ) -> Option<usize> {
+        if self.has_storage_tier() || self.is_evicted(neuron) || self.shape_only_residents.contains(&neuron) {
+            return None;
+        }
+        let res = self
+            .neurons
+            .get(neuron as usize)
+            .map_or(0, |n| n.terminals.iter().filter(|t| t.target.pool == binding_pool).count());
+        let ovf = self
+            .atom_fanout_overflow_targets(neuron)
+            .iter()
+            .filter(|t| t.pool == binding_pool)
+            .count();
+        Some(res + ovf)
+    }
+
     /// `(atoms holding an overflow, total overflow entries)`.
     pub fn atom_fanout_overflow_census(&self) -> (usize, usize) {
         (
@@ -4350,10 +4563,49 @@ impl Pool {
                 return Some(neuron.clone());
             }
         }
-        let store = self.wbrain_store.as_ref()?;
-        let neuron = store.get(id)?;
-        store.release_cached(id);
-        Some(neuron)
+        if self.remote_evicted.contains(&id) {
+            if let Some(tiered) = self.tiered_store.as_ref() {
+                if let Some(neuron) = tiered.get(id) {
+                    return Some(neuron);
+                }
+            }
+        }
+        if let Some(store) = self.wbrain_store.as_ref() {
+            if let Some(neuron) = store.get(id) {
+                store.release_cached(id);
+                return Some(neuron);
+            }
+        }
+        if let Some(tiered) = self.tiered_store.as_ref() {
+            if let Some(neuron) = tiered.get(id) {
+                return Some(neuron);
+            }
+        }
+        None
+    }
+
+    /// Snapshot all local neurons (both RAM-resident and `.wbrain`-sleeping),
+    /// reading sleeping `.wbrain` bodies in ascending physical disk offset
+    /// (`LBA`) order so HDD-backed worker nodes sweep sequentially.
+    pub fn all_neurons_snapshot_lba(&self) -> Vec<Neuron> {
+        let Some(store) = self.wbrain_store.as_ref() else {
+            return self.iter_neurons().cloned().collect();
+        };
+        let mut by_id: AHashMap<NeuronId, Neuron> = AHashMap::new();
+        for n in store.read_all_present_lba_sorted() {
+            by_id.insert(n.id, n);
+        }
+        for id in self.neurons.resident_ids() {
+            if self.shape_only_residents.contains(&id) {
+                continue;
+            }
+            if let Some(live) = self.neurons.get(id as usize) {
+                by_id.insert(id, live.clone());
+            }
+        }
+        let mut out: Vec<Neuron> = by_id.into_values().collect();
+        out.sort_unstable_by_key(|n| n.id);
+        out
     }
 
     pub fn get(&self, id: NeuronId) -> Option<&Neuron> {
@@ -4586,12 +4838,15 @@ impl Pool {
             tiered_store: None, // §18.12 step 4b
             wbrain_store: None,
             shape_only_residents: AHashSet::new(),
+            remote_evicted: AHashSet::new(),
             read_only_inference_active: false,
             emergence_suppressed: false,
             read_only_inference_residents: AHashSet::new(),
             cold_offsets: snap.cold_offsets.iter().copied().collect(),
             evicted: snap.cold_offsets.iter().map(|(id, _)| *id).collect(),
             atom_fanout_overflow: AHashMap::new(),
+            concept_sequence_len_mask: 0,
+            has_unindexed_cold_concepts: false,
         };
         // Rebuild the multiset dedup index from restored concept
         // neurons.  The index isn't part of the snapshot format (it
@@ -4622,6 +4877,7 @@ impl Pool {
             // expanded to atom leaves) — collapse_tail_to_concept
             // looks up by what's currently in recent_atoms, which may
             // already contain concept ids from prior collapses.
+            pool.note_concept_sequence_len(member_ids.len());
             pool.concept_sequence_to_id.entry(member_ids).or_insert(cid);
         }
         pool
@@ -4874,6 +5130,9 @@ impl Pool {
         // label_to_id on every promote_to_concept.
         let mut probe: Vec<NeuronId> = Vec::with_capacity(max_len);
         for len in (2..=max_len).rev() {
+            if !self.may_have_concept_of_len(len) {
+                continue;
+            }
             let start = buf_len - len;
             probe.clear();
             probe.extend(self.recent_atoms.iter().skip(start).copied());
@@ -5498,6 +5757,7 @@ impl Pool {
         // order — matches what collapse_tail_to_concept builds from
         // recent_atoms.  Same lockstep with label_to_id.
         let member_ids: Vec<NeuronId> = members.iter().copied().collect();
+        self.note_concept_sequence_len(member_ids.len());
         self.concept_sequence_to_id.insert(member_ids, id);
     }
 }

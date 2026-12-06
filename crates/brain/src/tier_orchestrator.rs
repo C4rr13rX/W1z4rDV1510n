@@ -178,6 +178,19 @@ impl OrchestratorParams {
     ///   W1Z4RD_TIER_MAX_PAGEIN
     pub fn from_env() -> Self {
         let mut p = Self::default();
+        // Rotational HDD preset: amortize eviction sweeps into larger
+        // sequential batches and raise the speculative page-in floor so
+        // low-salience noise does not trigger ~12 ms random platter seeks.
+        // Applied BEFORE individual W1Z4RD_TIER_* env vars so explicit
+        // per-knob overrides always win.
+        if crate::store::container::hdd_mode_enabled() {
+            p.run_every_n_ticks = 16;
+            p.scan_budget = 4_096;
+            p.max_evict_per_pass = 512;
+            p.page_in_salience_floor = 0.05;
+            p.max_page_in_per_pass = 32;
+            p.min_system_available_mb = 2_048;
+        }
         fn u(name: &str, dst: &mut u64) {
             if let Ok(v) = std::env::var(name) { if let Ok(x) = v.parse() { *dst = x; } }
         }

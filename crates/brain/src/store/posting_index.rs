@@ -475,9 +475,20 @@ pub(crate) fn lookup(
                     ));
                 }
                 if stored_hash == hash && key_len == key.len() as u64 {
-                    let mut stored = vec![0_u8; key.len()];
-                    store.read_auxiliary_exact(reference, key_at, &mut stored)?;
-                    if stored == key && found.last().copied() != Some(value) {
+                    let matches = if key.len() <= 64 {
+                        let mut stack_key = [0_u8; 64];
+                        store.read_auxiliary_exact(
+                            reference,
+                            key_at,
+                            &mut stack_key[..key.len()],
+                        )?;
+                        &stack_key[..key.len()] == key
+                    } else {
+                        let mut stored = vec![0_u8; key.len()];
+                        store.read_auxiliary_exact(reference, key_at, &mut stored)?;
+                        stored == key
+                    };
+                    if matches && found.last().copied() != Some(value) {
                         found.push(value);
                     }
                 }

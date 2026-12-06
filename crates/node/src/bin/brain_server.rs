@@ -134,6 +134,10 @@ pub struct ClusterMembership {
     pub members: Vec<MemberInfo>,
     /// Monotonically increasing counter used to allocate fresh NodeIds.
     pub next_node_id: u32,
+    /// Monotonically increasing topology epoch so 3+ node rings converge
+    /// across all existing workers immediately on join/leave/prune.
+    #[serde(default)]
+    pub epoch: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -146,6 +150,13 @@ pub struct MemberInfo {
     /// Optional capacity advertisement — how many neurons this node
     /// can host.  Used by Stage 18.6 placement policy.  None = unknown.
     pub capacity_neurons: Option<u64>,
+}
+
+fn configured_capacity_neurons() -> Option<u64> {
+    std::env::var("W1Z4RD_BRAIN_CAPACITY_NEURONS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .filter(|&c| c > 0)
 }
 
 impl ClusterMembership {
@@ -163,9 +174,10 @@ impl ClusterMembership {
                 node_id: local_node,
                 addr,
                 last_heartbeat_ms: now_ms,
-                capacity_neurons: None,
+                capacity_neurons: configured_capacity_neurons(),
             }],
             next_node_id: 1,
+            epoch: 1,
         }
     }
 }
@@ -1083,26 +1095,53 @@ async fn pool_concepts(
 async fn checkpoint(
     State(s): State<AppState>,
 ) -> Result<Json<CheckpointResponse>, (axum::http::StatusCode, String)> {
-    let brain = s.brain.lock().await;
-    brain.checkpoint(&s.checkpoint_path).map_err(|e| {
+    let brain_arc = s.brain.clone();
+    let ckpt_fallback = s.checkpoint_path.clone();
+    let result = tokio::task::spawn_blocking(move || -> Result<CheckpointResponse, (axum::http::StatusCode, String)> {
+        let mut brain = brain_arc.blocking_lock();
+        if brain.uses_wbrain_storage() {
+            brain.serialize_all_neurons_for_idle().map_err(|e| {
+                (
+                    axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                    format!(".wbrain checkpoint failed: {}", e),
+                )
+            })?;
+            let wbrain_path = brain
+                .wbrain_file()
+                .map(|f| f.path())
+                .unwrap_or_else(|| ckpt_fallback.with_file_name("brain.wbrain"));
+            let bytes = std::fs::metadata(&wbrain_path).map(|m| m.len()).unwrap_or(0);
+            return Ok(CheckpointResponse {
+                written_bytes: bytes,
+                path: wbrain_path.display().to_string(),
+            });
+        }
+        brain.checkpoint(&ckpt_fallback).map_err(|e| {
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("checkpoint failed: {}", e),
+            )
+        })?;
+        let bytes = std::fs::metadata(&ckpt_fallback)
+            .map(|m| m.len())
+            .unwrap_or(0);
+        Ok(CheckpointResponse {
+            written_bytes: bytes,
+            path: ckpt_fallback.display().to_string(),
+        })
+    })
+    .await
+    .map_err(|e| {
         (
             axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-            format!("checkpoint failed: {}", e),
+            format!("checkpoint task join failed: {}", e),
         )
-    })?;
-    let bytes = std::fs::metadata(&s.checkpoint_path)
-        .map(|m| m.len())
-        .unwrap_or(0);
-    Ok(Json(CheckpointResponse {
-        written_bytes: bytes,
-        path: s.checkpoint_path.display().to_string(),
-    }))
+    })??;
+    Ok(Json(result))
 }
 
-/// `POST /flush` — per [`ARCHITECTURE.md`] §17.9, force-flush the WAL to
-/// disk.  Cheap O(buffer) operation.  Use between training phases for a
-/// quick durability barrier without paying the bincode-snapshot cost.
-/// On a NoopStore brain (no WAL attached) this is a no-op acknowledgment.
+/// `POST /flush` — per [`ARCHITECTURE.md`] §17.9, force-flush the WAL (and
+/// any attached `.wbrain` container + pending slot table) to disk.
 #[derive(Serialize)]
 struct FlushResponse {
     wal_bytes: u64,
@@ -1112,6 +1151,14 @@ async fn flush(
     State(s): State<AppState>,
 ) -> Result<Json<FlushResponse>, (axum::http::StatusCode, String)> {
     let brain = s.brain.lock().await;
+    if let Some(wb) = brain.wbrain_file() {
+        wb.flush().map_err(|e| {
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!(".wbrain flush failed: {}", e),
+            )
+        })?;
+    }
     let store = brain.store_clone();
     store.flush().map_err(|e| {
         (
@@ -1429,8 +1476,16 @@ async fn eviction(
         min_stale_ticks: req.min_stale_ticks,
         target_per_pool: req.target_per_pool,
     };
-    let brain = s.brain.lock().await;
-    let stats = brain.run_eviction_pass(params);
+    // Run synchronous disk + RemoteTransport HTTP shard shipping on Tokio's
+    // blocking pool so Axum worker threads stay free to serve `/cluster/heartbeat`,
+    // `/health`, and peer RPCs during multi-thousand-neuron eviction bursts.
+    let brain_arc = s.brain.clone();
+    let stats = tokio::task::spawn_blocking(move || {
+        let brain = brain_arc.blocking_lock();
+        brain.run_eviction_pass(params)
+    })
+    .await
+    .unwrap_or_default();
     Json(stats)
 }
 
@@ -1602,34 +1657,44 @@ async fn cluster_join(
 ) -> Result<Json<JoinResponse>, (axum::http::StatusCode, String)> {
     let (assigned, snapshot, local_node) = {
         let mut m = s.cluster.lock().unwrap();
-        // Reject duplicates by addr — idempotent on retries.
-        if let Some(existing) = m.members.iter().find(|mi| mi.addr == req.addr) {
-            let id = existing.node_id;
-            return Ok(Json(JoinResponse {
-                assigned_node_id: id,
-                membership: m.clone(),
-            }));
-        }
-        let assigned = w1z4rd_brain::store::NodeId(m.next_node_id);
-        m.next_node_id = m.next_node_id.saturating_add(1);
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0);
-        m.members.push(MemberInfo {
-            node_id: assigned,
-            addr: req.addr.clone(),
-            last_heartbeat_ms: now_ms,
-            capacity_neurons: req.capacity_neurons,
-        });
-        m.members.sort_by_key(|mi| mi.node_id.0);
-        let snapshot = m.clone();
-        let local_node = m.local_node;
-        (assigned, snapshot, local_node)
+        // Update existing member on retry (and refresh its capacity/heartbeat).
+        if let Some(existing) = m.members.iter_mut().find(|mi| mi.addr == req.addr) {
+            let id = existing.node_id;
+            existing.last_heartbeat_ms = now_ms;
+            if req.capacity_neurons.is_some() {
+                existing.capacity_neurons = req.capacity_neurons;
+            }
+            m.epoch = m.epoch.saturating_add(1);
+            let snapshot = m.clone();
+            let local_node = m.local_node;
+            (id, snapshot, local_node)
+        } else {
+            let assigned = w1z4rd_brain::store::NodeId(m.next_node_id);
+            m.next_node_id = m.next_node_id.saturating_add(1);
+            m.epoch = m.epoch.saturating_add(1);
+            m.members.push(MemberInfo {
+                node_id: assigned,
+                addr: req.addr.clone(),
+                last_heartbeat_ms: now_ms,
+                capacity_neurons: req.capacity_neurons,
+            });
+            m.members.sort_by_key(|mi| mi.node_id.0);
+            let snapshot = m.clone();
+            let local_node = m.local_node;
+            (assigned, snapshot, local_node)
+        }
     };
     // Stage 18.12 step 6: peer joined — re-wire local topology so the
     // placement policy now considers the new ring member.
     wire_cluster_topology(&s, &snapshot, local_node).await;
+    // Immediately broadcast updated membership to all OTHER existing peers
+    // so 3+ node clusters converge in <5ms instead of leaving earlier workers
+    // on a stale 2-node ring.
+    broadcast_membership(&s, &snapshot, Some(assigned));
     Ok(Json(JoinResponse {
         assigned_node_id: assigned,
         membership: snapshot,
@@ -1652,12 +1717,114 @@ async fn cluster_leave(
     {
         let mut m = s.cluster.lock().unwrap();
         m.members.retain(|mi| mi.node_id != req.node_id);
+        m.epoch = m.epoch.saturating_add(1);
         local_node = m.local_node;
         snapshot = m.clone();
     }
     // Stage 18.12 step 6: re-wire topology on departure too.
     wire_cluster_topology(&s, &snapshot, local_node).await;
+    broadcast_membership(&s, &snapshot, Some(req.node_id));
     Json(snapshot)
+}
+
+/// Broadcast a canonical `ClusterMembership` snapshot to all peers in the ring
+/// (excluding self and optional `skip_node`).
+fn broadcast_membership(
+    state: &AppState,
+    snapshot: &ClusterMembership,
+    skip_node: Option<w1z4rd_brain::store::NodeId>,
+) {
+    let local_node = snapshot.local_node;
+    let client = state.peer_http.clone();
+    let payload = snapshot.clone();
+    for peer in &snapshot.members {
+        if peer.node_id == local_node || Some(peer.node_id) == skip_node {
+            continue;
+        }
+        let url = format!("{}/cluster/sync_membership", peer.addr.trim_end_matches('/'));
+        let client_c = client.clone();
+        let body = payload.clone();
+        tokio::spawn(async move {
+            let _ = client_c
+                .post(&url)
+                .json(&body)
+                .timeout(std::time::Duration::from_secs(3))
+                .send()
+                .await;
+        });
+    }
+}
+
+/// Apply an incoming higher-epoch membership snapshot from the seed/peer,
+/// preserving this node's own `local_node` and `local_addr`. Returns
+/// `Some((snapshot, local_node))` if the local ring changed and needs
+/// `wire_cluster_topology`.
+fn adopt_peer_membership(
+    state: &AppState,
+    incoming: ClusterMembership,
+) -> Option<(ClusterMembership, w1z4rd_brain::store::NodeId)> {
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let mut m = state.cluster.lock().unwrap();
+    if m.local_addr.is_empty() {
+        return None;
+    }
+    // Only adopt if incoming actually includes us and has a newer epoch
+    // (or strictly different member set at >= epoch).
+    let Some(me_in_ring) = incoming.members.iter().find(|p| p.addr == m.local_addr) else {
+        return None;
+    };
+    let same_members = m.members.len() == incoming.members.len()
+        && m.members
+            .iter()
+            .zip(incoming.members.iter())
+            .all(|(a, b)| {
+                a.node_id == b.node_id
+                    && a.addr == b.addr
+                    && a.capacity_neurons == b.capacity_neurons
+            });
+    if incoming.epoch < m.epoch || (incoming.epoch == m.epoch && same_members) {
+        return None;
+    }
+    let my_node_id = me_in_ring.node_id;
+    m.local_node = my_node_id;
+    m.epoch = incoming.epoch;
+    m.next_node_id = m.next_node_id.max(incoming.next_node_id);
+    // Refresh heartbeat timestamps on newly discovered peers so our local
+    // 30s sweep gives them a full window.
+    let old_hbs: std::collections::HashMap<w1z4rd_brain::store::NodeId, i64> = m
+        .members
+        .iter()
+        .map(|p| (p.node_id, p.last_heartbeat_ms))
+        .collect();
+    m.members = incoming
+        .members
+        .into_iter()
+        .map(|mut p| {
+            let prev = old_hbs.get(&p.node_id).copied().unwrap_or(0);
+            p.last_heartbeat_ms = p.last_heartbeat_ms.max(prev).max(now_ms);
+            p
+        })
+        .collect();
+    m.members.sort_by_key(|p| p.node_id.0);
+    Some((m.clone(), my_node_id))
+}
+
+/// `POST /cluster/sync_membership` — accept an updated ring snapshot pushed
+/// by the cluster seed on peer join/leave.
+async fn cluster_sync_membership(
+    State(s): State<AppState>,
+    Json(incoming): Json<ClusterMembership>,
+) -> Json<serde_json::Value> {
+    if let Some((snapshot, local_node)) = adopt_peer_membership(&s, incoming) {
+        wire_cluster_topology(&s, &snapshot, local_node).await;
+        Json(serde_json::json!({ "adopted": true, "epoch": snapshot.epoch, "members": snapshot.members.len() }))
+    } else {
+        let m = s.cluster.lock().unwrap();
+        Json(serde_json::json!({ "adopted": false, "epoch": m.epoch, "members": m.members.len() }))
+    }
 }
 
 /// `POST /shard/deposit` — receiver side of §18.7 cross-shard
@@ -1890,11 +2057,17 @@ async fn cluster_aggregate_pool_neurons(
 #[derive(Deserialize)]
 struct HeartbeatRequest {
     from_node_id: w1z4rd_brain::store::NodeId,
+    #[serde(default)]
+    known_epoch: u64,
 }
 #[derive(Deserialize, Serialize)]
 struct HeartbeatResponse {
     acknowledged: bool,
     member_count: usize,
+    #[serde(default)]
+    epoch: u64,
+    #[serde(default)]
+    membership: Option<ClusterMembership>,
 }
 
 async fn cluster_heartbeat(
@@ -1915,9 +2088,12 @@ async fn cluster_heartbeat(
             true
         })
         .unwrap_or(false);
+    let share_membership = acked && (req.known_epoch < m.epoch);
     Json(HeartbeatResponse {
         acknowledged: acked,
         member_count: m.members.len(),
+        epoch: m.epoch,
+        membership: share_membership.then(|| m.clone()),
     })
 }
 
@@ -1925,7 +2101,8 @@ async fn cluster_heartbeat(
 /// Per [`ARCHITECTURE.md`] §18.11.
 ///
 /// Runs continuously after startup.  Every 5 seconds:
-/// 1. POST /cluster/heartbeat to every non-self ring member.
+/// 1. POST /cluster/heartbeat to every non-self ring member (with anti-entropy
+///    membership epoch sync so 3+ node clusters always stay converged).
 /// 2. Sweep our own ring; any member whose last_heartbeat_ms is more
 ///    than 30s old is considered dead and removed.  Self never expires.
 /// 3. If membership changed, re-wire the topology so the TieredStore
@@ -1938,33 +2115,61 @@ async fn heartbeat_loop(state: AppState, seed: Option<String>, mut seed_addr: Op
     loop {
         tokio::time::sleep(interval).await;
         // Snapshot membership.
-        let (local_node, members) = {
+        let (local_node, local_epoch, members) = {
             let m = state.cluster.lock().unwrap();
-            (m.local_node, m.members.clone())
+            (m.local_node, m.epoch, m.members.clone())
         };
         let known_seed = seed_addr.as_ref().or(seed.as_ref());
         let mut needs_join = known_seed.is_some_and(|address| {
             !members.iter().any(|peer| peer.node_id != local_node && &peer.addr == address)
         });
+        let mut discovered_membership: Option<ClusterMembership> = None;
         // 1. Send heartbeats.
         for peer in &members {
             if peer.node_id == local_node {
                 continue;
             }
             let url = format!("{}/cluster/heartbeat", peer.addr.trim_end_matches('/'));
-            let body = serde_json::json!({ "from_node_id": local_node });
+            let body = serde_json::json!({
+                "from_node_id": local_node,
+                "known_epoch": local_epoch,
+            });
             let response = client
                 .post(&url)
                 .json(&body)
                 .timeout(StdDuration::from_secs(3))
                 .send()
                 .await;
-            if known_seed == Some(&peer.addr) {
-                if let Ok(response) = response {
-                    if let Ok(heartbeat) = response.json::<HeartbeatResponse>().await {
+            if let Ok(response) = response {
+                if let Ok(heartbeat) = response.json::<HeartbeatResponse>().await {
+                    if heartbeat.acknowledged {
+                        // Peer responded and recognized us — refresh our local view of its liveness too!
+                        let now_ms = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_millis() as i64)
+                            .unwrap_or(0);
+                        let mut m = state.cluster.lock().unwrap();
+                        if let Some(entry) = m.members.iter_mut().find(|x| x.node_id == peer.node_id) {
+                            entry.last_heartbeat_ms = entry.last_heartbeat_ms.max(now_ms);
+                        }
+                    }
+                    if let Some(newer) = heartbeat.membership {
+                        if discovered_membership
+                            .as_ref()
+                            .map_or(true, |cur| newer.epoch > cur.epoch)
+                        {
+                            discovered_membership = Some(newer);
+                        }
+                    }
+                    if known_seed == Some(&peer.addr) {
                         needs_join = !heartbeat.acknowledged;
                     }
                 }
+            }
+        }
+        if let Some(newer) = discovered_membership {
+            if let Some((snapshot, my_id)) = adopt_peer_membership(&state, newer) {
+                wire_cluster_topology(&state, &snapshot, my_id).await;
             }
         }
         // 2. Sweep stale.
@@ -1972,14 +2177,18 @@ async fn heartbeat_loop(state: AppState, seed: Option<String>, mut seed_addr: Op
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0);
-        let (removed, snapshot) = {
+        let (removed, snapshot, current_local_node) = {
             let mut m = state.cluster.lock().unwrap();
+            let lnode = m.local_node;
             let before = m.members.len();
             m.members.retain(|p| {
-                p.node_id == local_node || (now_ms - p.last_heartbeat_ms) < dead_threshold_ms
+                p.node_id == lnode || (now_ms - p.last_heartbeat_ms) < dead_threshold_ms
             });
             let removed = before - m.members.len();
-            (removed, m.clone())
+            if removed > 0 {
+                m.epoch = m.epoch.saturating_add(1);
+            }
+            (removed, m.clone(), lnode)
         };
         if removed > 0 {
             warn!(
@@ -1987,7 +2196,7 @@ async fn heartbeat_loop(state: AppState, seed: Option<String>, mut seed_addr: Op
                 removed,
             );
             // 3. Re-wire so the dead peer drops out of TieredStore routing.
-            wire_cluster_topology(&state, &snapshot, local_node).await;
+            wire_cluster_topology(&state, &snapshot, current_local_node).await;
         }
         if let Some(seed) = seed.as_deref().filter(|_| needs_join) {
             match join_seed(&state, seed).await {
@@ -2006,9 +2215,10 @@ async fn join_seed(state: &AppState, seed: &str) -> Result<String> {
     }
 
     let local_addr = state.cluster.lock().unwrap().local_addr.clone();
+    let capacity = configured_capacity_neurons();
     let joined = state.peer_http
         .post(format!("{seed}/cluster/join"))
-        .json(&serde_json::json!({ "addr": local_addr, "capacity_neurons": null }))
+        .json(&serde_json::json!({ "addr": local_addr, "capacity_neurons": capacity }))
         .timeout(std::time::Duration::from_secs(3))
         .send().await?.error_for_status()?.json::<Joined>().await?;
     let node = joined.assigned_node_id;
@@ -2022,38 +2232,30 @@ async fn join_seed(state: &AppState, seed: &str) -> Result<String> {
         "seed returned inconsistent cluster membership"
     );
     let seed_addr = snapshot.local_addr.clone();
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    for m in &mut snapshot.members {
+        m.last_heartbeat_ms = m.last_heartbeat_ms.max(now_ms);
+    }
     snapshot.local_addr = local_addr;
     snapshot.local_node = node;
     *state.cluster.lock().unwrap() = snapshot.clone();
     wire_cluster_topology(state, &snapshot, node).await;
-    info!(%seed, peers = snapshot.members.len(), "joined cluster seed");
+    info!(%seed, peers = snapshot.members.len(), epoch = snapshot.epoch, "joined cluster seed");
     Ok(seed_addr)
 }
 
-/// Stage 18.12 step 6 — propagate the current `ClusterMembership` to
-/// every Pool's `TieredStore` so the placement policy operates on the
-/// up-to-date ring.  Called after seed-join, after every successful
-/// /cluster/join (seed side), and after /cluster/leave.
-///
-/// For each pool:
-/// 1. Build a `RamStore` mirroring the local node's storage of that pool.
-/// 2. Build one `RemoteNodeStore` per non-local member, each backed by
-///    an `HttpRemoteTransport` at the member's advertised addr.
-/// 3. Build a `TieredStore::solo(local_node, ram).set_remote(...)` and
-///    `set_ring(...)` with the full ring.
-/// 4. Attach it via `pool.set_tiered_store(arc)`.
-///
-/// Subsequent evict_neuron / page_in_neuron calls then route through
-/// the TieredStore: local-home goes to RamStore (no functional change
-/// from §17.4); remote-home goes over the wire to the peer's
-/// /shard/put_neuron and /shard/neuron endpoints.
 async fn wire_cluster_topology(
     state: &AppState,
     membership: &ClusterMembership,
     local_node: w1z4rd_brain::store::NodeId,
 ) {
     use std::sync::Arc as StdArc;
-    use w1z4rd_brain::store::{NodeId, RamStore, RemoteNodeStore, TieredStore};
+    use w1z4rd_brain::store::{
+        CapacityWeightedPlacement, NodeId, PlacementPolicy, RamStore, RemoteNodeStore, TieredStore,
+    };
     let brain = state.brain.lock().await;
     let pool_ids = brain.fabric().pool_ids();
     let transports: Vec<_> = membership.members.iter()
@@ -2061,19 +2263,33 @@ async fn wire_cluster_topology(
         .map(|member| (member.node_id, cluster::arc_transport(&member.addr)))
         .collect();
     let ring: Vec<NodeId> = membership.members.iter().map(|member| member.node_id).collect();
+    let min_cap = membership
+        .members
+        .iter()
+        .filter_map(|m| m.capacity_neurons.filter(|&c| c > 0))
+        .min();
+    let weighted_policy: Option<StdArc<dyn PlacementPolicy>> = min_cap.map(|base| {
+        let p = CapacityWeightedPlacement::new();
+        for m in &membership.members {
+            let w = match m.capacity_neurons.filter(|&c| c > 0) {
+                Some(c) => ((c.saturating_mul(10)) / base).clamp(1, 10_000) as u32,
+                None => 10,
+            };
+            p.set_weight(m.node_id, w);
+        }
+        StdArc::new(p) as StdArc<dyn PlacementPolicy>
+    });
     let mut pools_wired = 0usize;
     for pid in pool_ids {
         let Some(pool_arc) = brain.fabric().pool(pid) else {
             continue;
         };
-        // Build a fresh RamStore — empty here.  The §18.4b thin hook
-        // intercepts evict/page_in; this RamStore is the "remote-tier
-        // miss / local-home destination" target.  It does NOT mirror
-        // the pool's existing Vec<Neuron> (the step 4b-full refactor
-        // would migrate Pool::neurons into RamStore wholesale; for
-        // now they coexist).
         let ram = StdArc::new(RamStore::with_node_id(local_node));
-        let tiered = StdArc::new(TieredStore::solo(local_node, ram));
+        let mut tiered = TieredStore::solo(local_node, ram);
+        if let Some(policy) = &weighted_policy {
+            tiered = tiered.with_placement(policy.clone());
+        }
+        let tiered = StdArc::new(tiered);
 
         for (node, transport) in &transports {
             let remote = StdArc::new(RemoteNodeStore::new(transport.clone(), pid, *node));
@@ -2085,10 +2301,12 @@ async fn wire_cluster_topology(
         pools_wired += 1;
     }
     info!(
-        "Stage 18.12 step 6: wired cluster topology into {} pool(s); local_node={} ring_size={}",
+        "Stage 18.12 step 6: wired cluster topology into {} pool(s); local_node={} ring_size={} epoch={} weighted={}",
         pools_wired,
         local_node.0,
         membership.members.len(),
+        membership.epoch,
+        weighted_policy.is_some(),
     );
 }
 
@@ -2716,6 +2934,7 @@ async fn main() -> Result<()> {
         .route("/cluster/join", post(cluster_join))
         .route("/cluster/leave", post(cluster_leave))
         .route("/cluster/heartbeat", post(cluster_heartbeat))
+        .route("/cluster/sync_membership", post(cluster_sync_membership))
         .route(
             "/cluster/aggregate_pool_neurons/:pool_id",
             get(cluster_aggregate_pool_neurons),
@@ -2800,8 +3019,14 @@ async fn main() -> Result<()> {
         match tokio::signal::ctrl_c().await {
             Ok(_) => {
                 info!("shutdown signal received; flushing checkpoint...");
-                let brain = shutdown_state.brain.lock().await;
-                if let Err(e) = brain.checkpoint(&shutdown_state.checkpoint_path) {
+                let mut brain = shutdown_state.brain.lock().await;
+                if brain.uses_wbrain_storage() {
+                    if let Err(e) = brain.serialize_all_neurons_for_idle() {
+                        warn!(".wbrain checkpoint on shutdown failed: {}", e);
+                    } else {
+                        info!(".wbrain container committed cleanly on shutdown");
+                    }
+                } else if let Err(e) = brain.checkpoint(&shutdown_state.checkpoint_path) {
                     warn!("checkpoint on shutdown failed: {}", e);
                 } else {
                     info!(
