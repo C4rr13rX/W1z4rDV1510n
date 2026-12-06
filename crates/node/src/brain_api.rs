@@ -6685,6 +6685,187 @@ async fn h_sensory_state(State(s): State<BrainApiState>) -> Json<serde_json::Val
     }))
 }
 
+#[derive(serde::Deserialize, Default)]
+struct FederatedExportReq {
+    #[serde(default)]
+    since_slots: std::collections::BTreeMap<PoolId, usize>,
+    #[serde(default)]
+    since_relation_idx: usize,
+    #[serde(default)]
+    max_per_pool: usize,
+}
+
+async fn h_federated_export(
+    State(s): State<BrainApiState>,
+    Json(req): Json<FederatedExportReq>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    use axum::http::StatusCode;
+    use base64::Engine as _;
+    let max_per_pool = if req.max_per_pool == 0 {
+        4096
+    } else {
+        req.max_per_pool.min(32_768)
+    };
+    let since_slots = req.since_slots;
+    let since_rel = req.since_relation_idx;
+    let brain_arc = s.brain.clone();
+    let bundle = tokio::task::spawn_blocking(move || {
+        let brain = brain_arc.blocking_lock();
+        brain.export_federated_bundle(&since_slots, since_rel, max_per_pool)
+    })
+    .await
+    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("export task join: {e}")))?;
+
+    let raw = bincode::serialize(&bundle)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("bundle bincode: {e}")))?;
+    let bundle_b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&raw);
+    let total_neurons_exported: usize = bundle.pools.iter().map(|p| p.neurons.len()).sum();
+    Ok(Json(json!({
+        "ok": true,
+        "source_tick": bundle.source_tick,
+        "source_binding_pool_id": bundle.source_binding_pool_id,
+        "source_action_pool_id": bundle.source_action_pool_id,
+        "pool_slots": bundle.pool_slots,
+        "total_relation_count": bundle.total_relation_count,
+        "exported_pools": bundle.pools.len(),
+        "exported_neurons": total_neurons_exported,
+        "exported_relations": bundle.semantic_relations.len(),
+        "exported_rules": bundle.composition_rules.len(),
+        "payload_bytes": raw.len(),
+        "bundle_b64": bundle_b64,
+    })))
+}
+
+#[derive(serde::Deserialize)]
+struct FederatedMergeReq {
+    #[serde(default)]
+    bundle_b64: Option<String>,
+    #[serde(default)]
+    bundle: Option<w1z4rd_brain::FederatedBundle>,
+}
+
+async fn h_federated_merge(
+    State(s): State<BrainApiState>,
+    Json(req): Json<FederatedMergeReq>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    use axum::http::StatusCode;
+    let bundle = if let Some(b64) = req.bundle_b64.as_deref() {
+        let raw = b64_url_decode(b64)
+            .map_err(|e| (StatusCode::BAD_REQUEST, format!("bundle_b64 decode: {e}")))?;
+        bincode::deserialize::<w1z4rd_brain::FederatedBundle>(&raw)
+            .map_err(|e| (StatusCode::BAD_REQUEST, format!("bundle bincode: {e}")))?
+    } else if let Some(b) = req.bundle {
+        b
+    } else {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "missing bundle_b64 or bundle".to_string(),
+        ));
+    };
+
+    let brain_arc = s.brain.clone();
+    let report = tokio::task::spawn_blocking(move || {
+        let mut brain = brain_arc.blocking_lock();
+        brain.merge_federated_bundle(bundle)
+    })
+    .await
+    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("merge task join: {e}")))?;
+
+    Ok(Json(json!({
+        "ok": true,
+        "report": report,
+    })))
+}
+
+#[derive(serde::Deserialize)]
+struct FederatedPullReq {
+    peer_url: String,
+    #[serde(default)]
+    since_slots: std::collections::BTreeMap<PoolId, usize>,
+    #[serde(default)]
+    since_relation_idx: usize,
+    #[serde(default)]
+    max_per_pool: usize,
+}
+
+async fn h_federated_pull_from(
+    State(s): State<BrainApiState>,
+    Json(req): Json<FederatedPullReq>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    use axum::http::StatusCode;
+    let peer = req.peer_url.trim_end_matches('/').to_string();
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .tcp_nodelay(true)
+        .timeout(std::time::Duration::from_secs(60))
+        .connect_timeout(std::time::Duration::from_secs(4))
+        .build()
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("http client: {e}")))?;
+
+    let body = json!({
+        "since_slots": req.since_slots,
+        "since_relation_idx": req.since_relation_idx,
+        "max_per_pool": if req.max_per_pool == 0 { 4096 } else { req.max_per_pool },
+    });
+
+    let primary_url = format!("{peer}/brain/federated/export");
+    let mut resp = client
+        .post(&primary_url)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| (StatusCode::BAD_GATEWAY, format!("peer {primary_url}: {e}")))?;
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        let fallback_url = format!("{peer}/federated/export");
+        resp = client
+            .post(&fallback_url)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| (StatusCode::BAD_GATEWAY, format!("peer {fallback_url}: {e}")))?;
+    }
+    if !resp.status().is_success() {
+        let st = resp.status();
+        let txt = resp.text().await.unwrap_or_default();
+        return Err((
+            StatusCode::BAD_GATEWAY,
+            format!("peer export HTTP {st}: {txt}"),
+        ));
+    }
+
+    let exported: serde_json::Value = resp
+        .json()
+        .await
+        .map_err(|e| (StatusCode::BAD_GATEWAY, format!("peer export json: {e}")))?;
+    let b64 = exported
+        .get("bundle_b64")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| (StatusCode::BAD_GATEWAY, "peer export missing bundle_b64".to_string()))?;
+    let raw = b64_url_decode(b64)
+        .map_err(|e| (StatusCode::BAD_GATEWAY, format!("peer bundle_b64: {e}")))?;
+    let bundle: w1z4rd_brain::FederatedBundle = bincode::deserialize(&raw)
+        .map_err(|e| (StatusCode::BAD_GATEWAY, format!("peer bundle bincode: {e}")))?;
+
+    let peer_pool_slots = bundle.pool_slots.clone();
+    let peer_relation_count = bundle.total_relation_count;
+    let brain_arc = s.brain.clone();
+    let report = tokio::task::spawn_blocking(move || {
+        let mut brain = brain_arc.blocking_lock();
+        brain.merge_federated_bundle(bundle)
+    })
+    .await
+    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("merge task join: {e}")))?;
+
+    Ok(Json(json!({
+        "ok": true,
+        "peer_url": peer,
+        "peer_pool_slots": peer_pool_slots,
+        "peer_relation_count": peer_relation_count,
+        "payload_bytes": raw.len(),
+        "report": report,
+    })))
+}
+
 /// Phase routes for the standalone brain server, which supplies its own
 /// elaborated tick-profile, sleep, and checkpoint handlers.
 pub fn brain_phase_routes_without_core(state: BrainApiState) -> Router {
@@ -6718,7 +6899,10 @@ fn brain_phase_routes_impl(state: BrainApiState, include_core_routes: bool) -> R
         )
         .route("/thinking/start", post(h_thinking_start))
         .route("/thinking/stop", post(h_thinking_stop))
-        .route("/thinking/status", get(h_thinking_status));
+        .route("/thinking/status", get(h_thinking_status))
+        .route("/federated/export", post(h_federated_export))
+        .route("/federated/merge", post(h_federated_merge))
+        .route("/federated/pull_from", post(h_federated_pull_from));
     let routes = if include_core_routes {
         routes
             .route("/tick_profile", get(h_tick_profile))

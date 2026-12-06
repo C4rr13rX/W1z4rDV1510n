@@ -10484,23 +10484,418 @@ impl Brain {
         let Some(pool_arc) = self.fabric.pool(pool_id) else {
             return 0;
         };
+        let now = self.fabric.current_tick();
         let mut pool = pool_arc.write();
         let mut inserted = 0usize;
-        for n in incoming {
-            // Sequential-id contract: only accept neurons whose id is
-            // exactly our next slot.  Prevents id-space conflicts; the
-            // peer was presumably trained on the same input order, so
-            // ids line up naturally.  Future: a translation table for
-            // peers with divergent id-space.
+        let mut id_map: AHashMap<NeuronId, NeuronId> = AHashMap::new();
+        for mut n in incoming {
+            let src_id = n.id;
             let next = pool.neuron_count() as crate::NeuronId;
-            if n.id != next {
+            if n.id == next
+                && pool.label_to_id(&n.label).is_none()
+                && n.members
+                    .iter()
+                    .all(|m| m.pool != pool_id || m.neuron < next)
+            {
+                if pool.replay_full_neuron(n) {
+                    id_map.insert(src_id, src_id);
+                    inserted += 1;
+                }
                 continue;
             }
-            if pool.replay_full_neuron(n) {
-                inserted += 1;
+            // Divergent id-space translation for intra-pool atoms and concepts.
+            if n.members.is_empty() {
+                if n.label.is_empty() {
+                    continue;
+                }
+                let (local_id, created) = pool.ensure_merged_atom(&n.label, n.kind, now);
+                id_map.insert(src_id, local_id);
+                if created {
+                    inserted += 1;
+                }
+            } else if n.members.iter().all(|m| m.pool == pool_id) {
+                let mut translated = Vec::with_capacity(n.members.len());
+                let mut ok = true;
+                for m in &n.members {
+                    if let Some(&mapped) = id_map.get(&m.neuron) {
+                        translated.push(NeuronRef::new(pool_id, mapped));
+                    } else if (m.neuron as usize) < pool.neuron_count() {
+                        translated.push(*m);
+                    } else {
+                        ok = false;
+                        break;
+                    }
+                }
+                if !ok {
+                    continue;
+                }
+                let (local_id, created) = pool.ensure_merged_concept(
+                    &n.label,
+                    n.kind,
+                    translated,
+                    now,
+                    n.salience,
+                    n.use_count,
+                );
+                id_map.insert(src_id, local_id);
+                if created {
+                    inserted += 1;
+                }
+                for t in n.terminals.drain(..) {
+                    if t.target.pool == pool_id {
+                        if let Some(&dst_tgt) = id_map.get(&t.target.neuron) {
+                            pool.merge_terminal_max(
+                                local_id,
+                                NeuronRef::new(pool_id, dst_tgt),
+                                t.weight,
+                                t.consolidation,
+                                now,
+                            );
+                        }
+                    }
+                }
             }
         }
         inserted
+    }
+
+    /// Export a self-contained, ID-space-independent federated delta bundle
+    /// from this brain starting at `since_slots` per pool and `since_relation_idx`
+    /// in the EEM. Prerequisite member neurons referenced by exported concepts
+    /// or bindings are automatically included so a receiver that trained
+    /// independently in parallel can translate every `(PoolId, NeuronId)`
+    /// cleanly and reconstruct full binding posting indexes + EEM logic.
+    pub fn export_federated_bundle(
+        &self,
+        since_slots: &std::collections::BTreeMap<PoolId, usize>,
+        since_relation_idx: usize,
+        max_per_pool: usize,
+    ) -> FederatedBundle {
+        let cap = if max_per_pool == 0 { 4096 } else { max_per_pool };
+        let mut pool_slots = std::collections::BTreeMap::new();
+        let mut required_refs: AHashMap<PoolId, ahash::AHashSet<NeuronId>> = AHashMap::new();
+
+        // 1. Snapshot delta binding neurons first so we know every cross-pool
+        //    member neuron they depend on (even if that member predates `since_slots`).
+        let mut binding_neurons: Vec<crate::Neuron> = Vec::new();
+        if let Some(bp_arc) = self.fabric.pool(self.binding_pool_id) {
+            let bp = bp_arc.read();
+            let total = bp.neuron_count();
+            let start = since_slots
+                .get(&self.binding_pool_id)
+                .copied()
+                .unwrap_or(0)
+                .min(total);
+            let end = total.min(start.saturating_add(cap));
+            pool_slots.insert(self.binding_pool_id, end);
+            for raw_id in start..end {
+                if let Some(n) = bp.neuron_body_snapshot(raw_id as NeuronId) {
+                    if !n.members.is_empty() {
+                        for m in &n.members {
+                            required_refs.entry(m.pool).or_default().insert(m.neuron);
+                        }
+                        binding_neurons.push(n);
+                    }
+                }
+            }
+        }
+
+        // 2. Snapshot non-binding pools in deterministic PoolId order, expanding
+        //    intra-pool concept dependencies transitively so all constituent atoms
+        //    precede their parent concepts.
+        let mut pool_ids = self.fabric.pool_ids();
+        pool_ids.sort_unstable();
+        let mut pools_out: Vec<FederatedPoolDelta> = Vec::new();
+
+        for pid in pool_ids {
+            if pid == self.binding_pool_id {
+                continue;
+            }
+            let Some(p_arc) = self.fabric.pool(pid) else {
+                continue;
+            };
+            let p = p_arc.read();
+            let total = p.neuron_count();
+            let start = since_slots.get(&pid).copied().unwrap_or(0).min(total);
+            let end = total.min(start.saturating_add(cap));
+            pool_slots.insert(pid, end);
+
+            let mut wanted: ahash::AHashSet<NeuronId> =
+                required_refs.remove(&pid).unwrap_or_default();
+            for raw_id in start..end {
+                wanted.insert(raw_id as NeuronId);
+            }
+            if wanted.is_empty() {
+                continue;
+            }
+
+            let mut collected: AHashMap<NeuronId, crate::Neuron> = AHashMap::new();
+            let mut stack: Vec<NeuronId> = wanted.into_iter().collect();
+            while let Some(nid) = stack.pop() {
+                if collected.contains_key(&nid) {
+                    continue;
+                }
+                let Some(n) = p.neuron_body_snapshot(nid) else {
+                    continue;
+                };
+                if n.label.is_empty() && n.members.is_empty() {
+                    continue;
+                }
+                for m in &n.members {
+                    if m.pool == pid && !collected.contains_key(&m.neuron) {
+                        stack.push(m.neuron);
+                    } else if m.pool != pid {
+                        required_refs.entry(m.pool).or_default().insert(m.neuron);
+                    }
+                }
+                collected.insert(nid, n);
+            }
+
+            if !collected.is_empty() {
+                let mut sorted: Vec<crate::Neuron> = collected.into_values().collect();
+                sorted.sort_unstable_by_key(|n| n.id);
+                pools_out.push(FederatedPoolDelta {
+                    pool_id: pid,
+                    neurons: sorted,
+                });
+            }
+        }
+
+        if !binding_neurons.is_empty() {
+            binding_neurons.sort_unstable_by_key(|n| n.id);
+            pools_out.push(FederatedPoolDelta {
+                pool_id: self.binding_pool_id,
+                neurons: binding_neurons,
+            });
+        }
+
+        let all_rels = self.eem.semantic_relations();
+        let rel_start = since_relation_idx.min(all_rels.len());
+        let semantic_relations = all_rels[rel_start..].to_vec();
+        let composition_rules = self.eem.composition_rules().to_vec();
+
+        FederatedBundle {
+            source_tick: self.fabric.current_tick(),
+            source_binding_pool_id: self.binding_pool_id,
+            source_action_pool_id: self.action_pool_id,
+            pool_slots,
+            total_relation_count: all_rels.len(),
+            pools: pools_out,
+            semantic_relations,
+            composition_rules,
+        }
+    }
+
+    /// Merge an independently-trained peer's [`FederatedBundle`] into this
+    /// brain, translating divergent `(PoolId, NeuronId)` coordinates, adapting
+    /// `binding_pool_id` / `action_pool_id` across topologies, indexing newly
+    /// promoted binding concepts immediately for read-only `/predict/multi`
+    /// recall, unioning synaptic terminal weights (`max(local, incoming)`),
+    /// and registering EEM `GroundedRelation`s + `CompositionRule`s.
+    pub fn merge_federated_bundle(&mut self, bundle: FederatedBundle) -> FederatedMergeReport {
+        let mut report = FederatedMergeReport {
+            source_tick: bundle.source_tick,
+            ..Default::default()
+        };
+        let now = self.fabric.current_tick();
+        let local_binding_pid = self.binding_pool_id;
+        let local_action_pid = self.action_pool_id;
+        let local_pool_set: ahash::AHashSet<PoolId> =
+            self.fabric.pool_ids().into_iter().collect();
+
+        let map_pool = |src_pid: PoolId| -> Option<PoolId> {
+            if src_pid == bundle.source_binding_pool_id {
+                return Some(local_binding_pid);
+            }
+            if bundle.source_action_pool_id == Some(src_pid) {
+                if let Some(act_pid) = local_action_pid {
+                    if !local_pool_set.contains(&src_pid) || act_pid != src_pid {
+                        return Some(act_pid);
+                    }
+                }
+            }
+            if local_pool_set.contains(&src_pid) && src_pid != local_binding_pid {
+                Some(src_pid)
+            } else if bundle.source_action_pool_id == Some(src_pid) {
+                local_action_pid
+            } else {
+                None
+            }
+        };
+
+        let mut id_map: AHashMap<(PoolId, NeuronId), (PoolId, NeuronId)> = AHashMap::new();
+        let mut deferred_terminals: Vec<((PoolId, NeuronId), Vec<crate::Terminal>)> = Vec::new();
+        let mut binding_deltas: Vec<crate::Neuron> = Vec::new();
+
+        // Pass 1: Non-binding pools (atoms first, then concepts in ascending ID order).
+        for delta in bundle.pools {
+            if delta.pool_id == bundle.source_binding_pool_id {
+                binding_deltas.extend(delta.neurons);
+                continue;
+            }
+            let Some(dst_pid) = map_pool(delta.pool_id) else {
+                continue;
+            };
+            let Some(pool_arc) = self.fabric.pool(dst_pid) else {
+                continue;
+            };
+            report.pools_merged += 1;
+            let mut pool = pool_arc.write();
+            for n in delta.neurons {
+                let src_coord = (delta.pool_id, n.id);
+                if n.members.is_empty() {
+                    if n.label.is_empty() {
+                        continue;
+                    }
+                    let (local_id, created) = pool.ensure_merged_atom(&n.label, n.kind, now);
+                    id_map.insert(src_coord, (dst_pid, local_id));
+                    if created {
+                        report.atoms_inserted += 1;
+                    } else {
+                        report.atoms_reused += 1;
+                    }
+                    if !n.terminals.is_empty() {
+                        deferred_terminals.push(((dst_pid, local_id), n.terminals));
+                    }
+                } else {
+                    let mut translated_members = Vec::with_capacity(n.members.len());
+                    let mut all_mapped = true;
+                    for m in &n.members {
+                        if let Some(&mapped) = id_map.get(&(m.pool, m.neuron)) {
+                            translated_members.push(NeuronRef::new(mapped.0, mapped.1));
+                        } else {
+                            all_mapped = false;
+                            break;
+                        }
+                    }
+                    if !all_mapped {
+                        report.skipped_unresolved += 1;
+                        continue;
+                    }
+                    let (local_id, created) = pool.ensure_merged_concept(
+                        &n.label,
+                        n.kind,
+                        translated_members,
+                        now,
+                        n.salience,
+                        n.use_count,
+                    );
+                    id_map.insert(src_coord, (dst_pid, local_id));
+                    if created {
+                        report.concepts_inserted += 1;
+                    } else {
+                        report.concepts_reused += 1;
+                    }
+                    if !n.terminals.is_empty() {
+                        deferred_terminals.push(((dst_pid, local_id), n.terminals));
+                    }
+                }
+            }
+        }
+
+        // Pass 2: Binding pool concepts — rebuild MomentFingerprint in local ID space,
+        // promote idempotently, and populate all posting indexes so `/predict/multi`
+        // recalls merged knowledge immediately without requiring a sleep cycle.
+        for b in binding_deltas {
+            if b.members.is_empty() {
+                continue;
+            }
+            let mut fired_by_pool: AHashMap<PoolId, Vec<NeuronId>> = AHashMap::new();
+            let mut translated_members: Vec<NeuronRef> = Vec::with_capacity(b.members.len());
+            let mut all_mapped = true;
+            for m in &b.members {
+                if let Some(&(dst_pid, dst_nid)) = id_map.get(&(m.pool, m.neuron)) {
+                    if dst_pid == local_binding_pid {
+                        all_mapped = false;
+                        break;
+                    }
+                    fired_by_pool.entry(dst_pid).or_default().push(dst_nid);
+                    translated_members.push(NeuronRef::new(dst_pid, dst_nid));
+                } else {
+                    all_mapped = false;
+                    break;
+                }
+            }
+            if !all_mapped || fired_by_pool.len() < 2 {
+                report.skipped_unresolved += 1;
+                continue;
+            }
+            let Some(fp_raw) = MomentFingerprint::from_fabric_moment(&fired_by_pool) else {
+                report.skipped_unresolved += 1;
+                continue;
+            };
+            let fp: FpKey = std::sync::Arc::new(fp_raw);
+            let _ = self.increment_lifetime_recurrence(&fp);
+            let existed = self.existing_binding_id(&fp).is_some();
+            let Some(local_bid) = self.promote_binding_concept(&fp) else {
+                report.skipped_unresolved += 1;
+                continue;
+            };
+            if !existed {
+                self.tentative_promoted.insert(fp, local_bid);
+                self.tentative_binding_count_total =
+                    self.tentative_binding_count_total.saturating_add(1);
+                report.bindings_inserted += 1;
+            } else {
+                report.bindings_reused += 1;
+            }
+            if let Some(bp_arc) = self.fabric.pool(local_binding_pid) {
+                if let Some(bn) = bp_arc.write().get_mut(local_bid) {
+                    bn.salience = bn.salience.max(b.salience);
+                    bn.use_count = bn.use_count.max(b.use_count.max(1));
+                    bn.last_fired_tick = bn.last_fired_tick.max(now);
+                    bn.members = translated_members.clone();
+                }
+            }
+            self.index_binding_members(local_bid, &translated_members);
+            id_map.insert(
+                (bundle.source_binding_pool_id, b.id),
+                (local_binding_pid, local_bid),
+            );
+        }
+
+        // Pass 3: Merge non-binding lateral / cross-pool synaptic terminals (`max`).
+        for ((owner_pid, owner_nid), terms) in deferred_terminals {
+            let Some(pool_arc) = self.fabric.pool(owner_pid) else {
+                continue;
+            };
+            let mut pool = pool_arc.write();
+            for t in terms {
+                if let Some(&(tgt_pid, tgt_nid)) = id_map.get(&(t.target.pool, t.target.neuron)) {
+                    if pool.merge_terminal_max(
+                        owner_nid,
+                        NeuronRef::new(tgt_pid, tgt_nid),
+                        t.weight,
+                        t.consolidation,
+                        now,
+                    ) {
+                        report.terminals_merged += 1;
+                    }
+                }
+            }
+        }
+
+        // Pass 4: Merge EEM GroundedRelations & CompositionRules.
+        let rels_before = self.eem.semantic_relation_count();
+        for rel in bundle.semantic_relations {
+            self.eem.register_semantic_relation(rel);
+        }
+        report.relations_merged = self
+            .eem
+            .semantic_relation_count()
+            .saturating_sub(rels_before);
+
+        let rules_before = self.eem.composition_rule_count();
+        for rule in bundle.composition_rules {
+            self.eem.register_composition_rule(rule);
+        }
+        report.rules_merged = self
+            .eem
+            .composition_rule_count()
+            .saturating_sub(rules_before);
+
+        self.flush_overlay_if_oversized();
+        report
     }
 
     /// Stage 17.6 — return a snapshot of a single pool's neurons for
@@ -11653,6 +12048,163 @@ mod sequence_route_digest_tests {
                 Some(ids)
             );
         }
+    }
+}
+
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct FederatedPoolDelta {
+    pub pool_id: PoolId,
+    pub neurons: Vec<crate::Neuron>,
+}
+
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct FederatedBundle {
+    pub source_tick: u64,
+    pub source_binding_pool_id: PoolId,
+    pub source_action_pool_id: Option<PoolId>,
+    pub pool_slots: std::collections::BTreeMap<PoolId, usize>,
+    pub total_relation_count: usize,
+    pub pools: Vec<FederatedPoolDelta>,
+    pub semantic_relations: Vec<crate::workspace::GroundedRelation>,
+    pub composition_rules: Vec<crate::workspace::CompositionRule>,
+}
+
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct FederatedMergeReport {
+    pub source_tick: u64,
+    pub pools_merged: usize,
+    pub atoms_inserted: usize,
+    pub atoms_reused: usize,
+    pub concepts_inserted: usize,
+    pub concepts_reused: usize,
+    pub bindings_inserted: usize,
+    pub bindings_reused: usize,
+    pub terminals_merged: usize,
+    pub relations_merged: usize,
+    pub rules_merged: usize,
+    pub skipped_unresolved: usize,
+}
+
+#[cfg(test)]
+mod federated_divergent_merge_tests {
+    use super::*;
+    use crate::pool::{BytePassthroughEncoding, Pool, PoolConfig};
+    use crate::workspace::{
+        CompositionRule, GroundedRelation, PatternValue, RelationPattern, TypedValue,
+    };
+    use std::collections::BTreeMap;
+
+    fn make_test_brain(binding_pid: PoolId, action_pid: PoolId) -> Brain {
+        let mut cfg = BrainConfig::default();
+        cfg.binding_pool_config = PoolConfig::defaults("binding", binding_pid);
+        let mut b = Brain::new(cfg);
+        b.action_pool_id = Some(action_pid);
+        for pid in [0, 1, 2, 3, 4] {
+            if pid == binding_pid {
+                continue;
+            }
+            b.fabric.register_pool(Pool::new(
+                PoolConfig::defaults(format!("pool_{pid}"), pid),
+                Box::new(BytePassthroughEncoding { prefix: "b" }),
+            ));
+        }
+        b
+    }
+
+    #[test]
+    fn three_divergent_brains_train_independently_and_merge_with_exact_recall() {
+        // Node 0 (Pegasus): binding=0, action=4 — Conversationalist shard
+        let mut pegasus = make_test_brain(0, 4);
+        // Node 1 (Wreck): binding=0, action=4 — Senior Engineer shard
+        let mut wreck = make_test_brain(0, 4);
+        // Node 2 (Cluster1): binding=2, action=3 — Scientist/Researcher shard (deliberately different topology!)
+        let mut cluster1 = make_test_brain(2, 3);
+
+        // Train completely different facts in different orders so numeric NeuronIds diverge across all 3 brains!
+        pegasus.pretrain_binding_episode(&[
+            (1, b"hey wizard, how do i clamp retry-after negative values?".to_vec()),
+            (4, b"return '0' when delay_seconds <= 0 else str(math.ceil(delay_seconds))".to_vec()),
+        ]);
+        // Train twice so pretrain-frame action concept promotes in wreck & cluster1
+        for _ in 0..2 {
+            wreck.pretrain_binding_episode(&[
+                (1, b"senior_eng: lock contention under multi-tenant token bucket".to_vec()),
+                (4, b"use per-shard RLock with lazy monotonic refill".to_vec()),
+            ]);
+            cluster1.pretrain_binding_episode(&[
+                (1, b"scientist: gibbs free energy spontaneity criterion".to_vec()),
+                (3, b"delta_G = delta_H - T * delta_S < 0".to_vec()),
+            ]);
+        }
+
+        cluster1.eem_mut().register_semantic_relation(GroundedRelation::new(
+            "thermodynamic_law",
+            vec![
+                TypedValue::new("symbol", "gibbs_free_energy"),
+                TypedValue::new("symbol", "spontaneous_iff_negative"),
+            ],
+            0.98,
+            "MIT:cluster1_science",
+        ));
+        cluster1.eem_mut().register_composition_rule(CompositionRule {
+            name: "science_transfer_rule".to_string(),
+            premises: vec![RelationPattern::new(
+                "thermodynamic_law",
+                vec![
+                    PatternValue::var("law", "symbol"),
+                    PatternValue::var("cond", "symbol"),
+                ],
+            )],
+            conclusion: RelationPattern::new(
+                "verified_principle",
+                vec![
+                    PatternValue::var("law", "symbol"),
+                    PatternValue::var("cond", "symbol"),
+                ],
+            ),
+        });
+
+        let empty_slots = BTreeMap::new();
+        let wreck_bundle = wreck.export_federated_bundle(&empty_slots, 0, 4096);
+        let cluster1_bundle = cluster1.export_federated_bundle(&empty_slots, 0, 4096);
+
+        let rep_w = pegasus.merge_federated_bundle(wreck_bundle.clone());
+        let rep_c = pegasus.merge_federated_bundle(cluster1_bundle);
+        assert_eq!(rep_w.bindings_inserted, 1);
+        assert_eq!(rep_c.bindings_inserted, 1);
+        assert_eq!(rep_c.relations_merged, 1);
+        assert_eq!(rep_c.rules_merged, 1);
+
+        // Idempotent second merge inserts 0 duplicate bindings
+        let rep_w_dup = pegasus.merge_federated_bundle(wreck_bundle);
+        assert_eq!(rep_w_dup.bindings_inserted, 0);
+        assert_eq!(rep_w_dup.bindings_reused, 1);
+
+        // Verify immediate read-only recall on Pegasus across all 3 independently-trained domains (including topology-adapted Cluster1!)
+        for (q, expected) in [
+            (
+                &b"hey wizard, how do i clamp retry-after negative values?"[..],
+                &b"return '0' when delay_seconds <= 0 else str(math.ceil(delay_seconds))"[..],
+            ),
+            (
+                &b"senior_eng: lock contention under multi-tenant token bucket"[..],
+                &b"use per-shard RLock with lazy monotonic refill"[..],
+            ),
+            (
+                &b"scientist: gibbs free energy spontaneity criterion"[..],
+                &b"delta_G = delta_H - T * delta_S < 0"[..],
+            ),
+        ] {
+            pegasus.begin_read_only_inference();
+            let _ = pegasus.activate_for_indexed_prediction(1, q);
+            let ans = pegasus.decode_best_trained_binding_multi(&[1], 4);
+            pegasus.finish_read_only_inference();
+            assert_eq!(ans.as_deref(), Some(expected));
+        }
+
+        // Verify EEM rule composition works immediately on Pegasus after merge
+        let ws = pegasus.eem().compose_transient(2);
+        assert!(ws.facts().iter().any(|r| r.predicate == "verified_principle"));
     }
 }
 

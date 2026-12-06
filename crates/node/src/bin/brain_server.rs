@@ -2256,6 +2256,23 @@ async fn wire_cluster_topology(
     use w1z4rd_brain::store::{
         CapacityWeightedPlacement, NodeId, PlacementPolicy, RamStore, RemoteNodeStore, TieredStore,
     };
+    // When cluster nodes train independently in parallel and synchronize via
+    // ID-translating `/brain/federated/{export,merge,pull_from}`, cross-node raw
+    // `NeuronId` shard eviction must stay disabled unless single-writer shared-ID
+    // sharding is explicitly opted into (`W1Z4RD_SHARED_ID_SHARDING=1`), otherwise
+    // peer background eviction collides across divergent per-node `NeuronId` spaces.
+    let shared_id_sharding = std::env::var("W1Z4RD_SHARED_ID_SHARDING")
+        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .unwrap_or(false);
+    if !shared_id_sharding {
+        info!(
+            "Cluster membership updated (local_node={} members={} epoch={}); independent federated ID-space mode active (local .wbrain/ColdTier storage + /brain/federated/* sync)",
+            local_node.0,
+            membership.members.len(),
+            membership.epoch,
+        );
+        return;
+    }
     let brain = state.brain.lock().await;
     let pool_ids = brain.fabric().pool_ids();
     let transports: Vec<_> = membership.members.iter()
@@ -2328,7 +2345,16 @@ async fn shard_get_neuron(
         w1z4rd_brain::NeuronId,
     )>,
 ) -> Result<axum::response::Response<axum::body::Body>, (axum::http::StatusCode, String)> {
-    let brain = s.brain.lock().await;
+    // Bounded lock acquisition prevents cross-node lock-inversion deadlocks
+    // when two peers simultaneously run sleep/eviction while fetching shards.
+    let brain = tokio::time::timeout(std::time::Duration::from_millis(800), s.brain.lock())
+        .await
+        .map_err(|_| {
+            (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                "peer brain busy; retry shard_get_neuron".to_string(),
+            )
+        })?;
     let pool = brain.fabric().pool(pool_id).ok_or((
         axum::http::StatusCode::NOT_FOUND,
         format!("no pool with id {}", pool_id),
@@ -2394,7 +2420,14 @@ async fn shard_put_neuron(
     // handles arbitrary ids by padding with placeholders.  The legacy
     // §17.6 cluster_merge_pool requires sequential ids and rejects
     // shard puts whose ids don't match the receiver's next slot.
-    let brain = s.brain.lock().await;
+    let brain = tokio::time::timeout(std::time::Duration::from_millis(800), s.brain.lock())
+        .await
+        .map_err(|_| {
+            (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                "peer brain busy; retry shard_put_neuron".to_string(),
+            )
+        })?;
     let inserted = match brain.fabric().pool(req.pool_id) {
         Some(pool) => pool.write().accept_shard_insert(neuron),
         None => false,

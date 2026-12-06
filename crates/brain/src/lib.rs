@@ -70,6 +70,7 @@ pub use brain::{
     FeatureRoutePressure, RankedFeatureBinding,
     DecodedConcept, DerivationStats, EvictionParams, EvictionStats, PoolExtrusion,
     ResonantExtrusion,
+    FederatedBundle, FederatedMergeReport, FederatedPoolDelta,
     DEFAULT_DERIVATION_PROBE_BUDGET, DERIVATION_CUT_HINTS, DERIVATION_SPLICE_HINTS,
 };
 pub use action::{ActionEvent, ActionId, ActionRouter, NullRouter, RouteResult};

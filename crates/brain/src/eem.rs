@@ -246,6 +246,8 @@ impl Eem {
     pub fn fact_count(&self)       -> usize { self.facts.len() }
     pub fn semantic_relation_count(&self) -> usize { self.semantic_relations.len() }
     pub fn composition_rule_count(&self) -> usize { self.composition_rules.len() }
+    pub fn semantic_relations(&self) -> &[GroundedRelation] { &self.semantic_relations }
+    pub fn composition_rules(&self) -> &[CompositionRule] { &self.composition_rules }
     pub fn semantic_template_count(&self) -> usize { self.crystallizer.template_count() }
     pub fn fact(&self, id: FactId) -> Option<&GroundedFact> {
         self.facts.get(id as usize)

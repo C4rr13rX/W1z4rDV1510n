@@ -3143,7 +3143,28 @@ impl Pool {
         let id = neuron.id;
         let label = neuron.label.clone();
         let idx = id as usize;
+        // Guard against divergent-ID corruption when peers train independently:
+        // never overwrite a populated local neuron with a different label or
+        // hijack an existing label mapped to a different local NeuronId.
+        if !label.is_empty() {
+            if let Some(existing_id) = self.label_to_id(&label) {
+                if existing_id != id {
+                    return false;
+                }
+            }
+        }
+        if let Some(existing) = self.get(id) {
+            if !existing.label.is_empty() && existing.label != label {
+                return false;
+            }
+        }
         if let Some(store) = self.wbrain_store.clone() {
+            if let Some(existing) = store.get(id) {
+                store.release_cached(id);
+                if !existing.label.is_empty() && existing.label != label {
+                    return false;
+                }
+            }
             // Persist sparse shard directly into `.wbrain` without allocating
             // thousands of dummy placeholder Neurons in RAM for unowned gap IDs.
             let kind = neuron.kind;
@@ -4665,6 +4686,155 @@ impl Pool {
         self.bloom.insert(&label);
         self.label_to_id.insert(label, id);
         id
+    }
+
+    /// Ensure an atom with `label` exists in this pool during divergent-ID
+    /// federated merge, returning `(local_id, newly_created)`.
+    pub fn ensure_merged_atom(
+        &mut self,
+        label: &str,
+        kind: NeuronKind,
+        tick: u64,
+    ) -> (NeuronId, bool) {
+        if let Some(existing) = self.label_to_id(label) {
+            let loaded_ok = self.ensure_loaded(existing).is_ok() && self.get(existing).is_some();
+            if !loaded_ok {
+                let mut rehydrated = Neuron::new_atom(existing, label.to_owned(), kind, tick);
+                rehydrated.domain_id = self.domain_for_new;
+                self.remote_evicted.remove(&existing);
+                self.shape_only_residents.remove(&existing);
+                if (existing as usize) < self.neurons.len() {
+                    if !self.neurons.wake(existing as usize, rehydrated.clone()) {
+                        self.neurons.set(existing as usize, rehydrated);
+                    }
+                }
+            }
+            return (existing, false);
+        }
+        let id = self.neurons.len() as NeuronId;
+        let mut neuron = Neuron::new_atom(id, label.to_owned(), kind, tick);
+        neuron.domain_id = self.domain_for_new;
+        let added_id = self.append_neuron(neuron, label.to_owned());
+        (added_id, true)
+    }
+
+    /// Ensure an intra-pool or cross-pool concept exists during divergent-ID
+    /// federated merge, canonicalizing `pretrain-frame:` sequence hashes to
+    /// the local `NeuronId` space so subsequent local training deduplicates
+    /// seamlessly. Returns `(local_id, newly_created)`.
+    pub fn ensure_merged_concept(
+        &mut self,
+        incoming_label: &str,
+        kind: NeuronKind,
+        translated_members: Vec<NeuronRef>,
+        tick: u64,
+        salience: f32,
+        use_count: u64,
+    ) -> (NeuronId, bool) {
+        let intra_seq: Option<Vec<NeuronId>> = if !translated_members.is_empty()
+            && translated_members.iter().all(|m| m.pool == self.config.id)
+        {
+            Some(translated_members.iter().map(|m| m.neuron).collect())
+        } else {
+            None
+        };
+
+        if let Some(seq) = intra_seq.as_ref() {
+            if let Some(existing) = self.concept_id_for_sequence(seq) {
+                if let Some(n) = self.neurons.get_mut(existing as usize) {
+                    n.salience = n.salience.max(salience);
+                    n.use_count = n.use_count.max(use_count);
+                    n.last_fired_tick = n.last_fired_tick.max(tick);
+                }
+                return (existing, false);
+            }
+        }
+
+        let canonical_label = if incoming_label.starts_with("pretrain-frame:") {
+            if let Some(seq) = intra_seq.as_ref() {
+                let mut hasher = DefaultHasher::new();
+                seq.hash(&mut hasher);
+                format!("pretrain-frame:{}:{:016x}", seq.len(), hasher.finish())
+            } else {
+                incoming_label.to_owned()
+            }
+        } else {
+            incoming_label.to_owned()
+        };
+
+        if !canonical_label.is_empty() {
+            if let Some(existing) = self.label_to_id(&canonical_label) {
+                let _ = self.ensure_loaded(existing);
+                if let Some(n) = self.neurons.get_mut(existing as usize) {
+                    n.salience = n.salience.max(salience);
+                    n.use_count = n.use_count.max(use_count);
+                    n.last_fired_tick = n.last_fired_tick.max(tick);
+                }
+                return (existing, false);
+            }
+        }
+
+        let id = self.neurons.len() as NeuronId;
+        let mut neuron = Neuron::new_concept(
+            id,
+            canonical_label.clone(),
+            kind,
+            translated_members,
+            tick,
+        );
+        neuron.salience = neuron.salience.max(salience);
+        neuron.use_count = use_count.max(1);
+        let added_id = self.append_neuron(neuron, canonical_label);
+        if let Some(seq) = intra_seq {
+            self.note_concept_sequence_len(seq.len());
+            self.concept_sequence_to_id.insert(seq.clone(), added_id);
+            if seq.len() <= 512 {
+                self.concept_multiset_to_id.entry(seq).or_insert(added_id);
+            }
+        }
+        (added_id, true)
+    }
+
+    /// Merge a translated synaptic terminal onto `owner_id` with monotonic
+    /// `max(local, incoming)` weight union, keeping `total_terminals` accurate.
+    pub fn merge_terminal_max(
+        &mut self,
+        owner_id: NeuronId,
+        target: NeuronRef,
+        weight: f32,
+        consolidation: u8,
+        tick: u64,
+    ) -> bool {
+        if !weight.is_finite() || weight <= 0.0 {
+            return false;
+        }
+        let _ = self.ensure_loaded(owner_id);
+        let max_w = self.config.max_weight;
+        let clamped_w = weight.min(max_w);
+        let Some(owner) = self.neurons.get_mut(owner_id as usize) else {
+            return false;
+        };
+        if let Some(idx) = owner.find_terminal(&target) {
+            let t = &mut owner.terminals[idx];
+            let changed = clamped_w > t.weight || consolidation > t.consolidation;
+            if clamped_w > t.weight {
+                t.weight = clamped_w;
+            }
+            if consolidation > t.consolidation {
+                t.consolidation = consolidation;
+            }
+            if tick > t.last_fired_tick {
+                t.last_fired_tick = tick;
+            }
+            return changed;
+        }
+        let before_len = owner.terminals.len();
+        let ok = owner.reinforce_terminal(target, clamped_w, tick, max_w);
+        let after_len = owner.terminals.len();
+        if after_len > before_len {
+            self.total_terminals += after_len - before_len;
+        }
+        ok
     }
 
     /// Reassemble an activation map back into a sensor frame through
