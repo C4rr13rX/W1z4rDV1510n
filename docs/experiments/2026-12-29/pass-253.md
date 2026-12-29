@@ -30,3 +30,12 @@ All 80 requests stopped before inference. They contribute no hits, misses or con
 ## Pass 254 follow-up
 
 **December 29 update.** The development window closed before the planned relay and permission checks on `9617b702` began. The two selected reverse-order relay pairs received no new attempts, so all six unresolved pairs from pass 253 remain open. The permission check carried forward the same 12 requests, six with native input and six with caller qualification. None ran. These are the same cases counted above and add no new failures or accuracy measurements.
+
+## Passes 255 and 256
+
+**December 29 update.** Both passes reused the same development plans. Neither reached inference.
+
+- **Pass 255** selected joint versus separate event training. The test build for `9617b702` exceeded its 105-second limit. No successful build exit was recorded, so the probe remained unused and the `d57d0580` comparison stayed pending.
+- **Pass 256** reranked the saved permission experiment. The available time expired before the selected test could run.
+
+The unscored set covers four relay requests across the two layouts, 12 permission requests and 48 event requests across both revisions. Repeated scheduling adds no independent cases. The six unresolved relay pairs remain open.
