@@ -16,6 +16,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 29, 2026 · Pass 257](2026-12-29/pass-253.md#pass-257-relay-plan) | Equal deadlines selected for the relay retry | [Selection and launch status](2026-12-29/pass-253.md#pass-257-relay-plan) |
 | [December 29, 2026 · Passes 258–259](2026-12-29/passes-258-259.md) | Depth-256 relay completed, permission proposals and event training | [Relay](2026-12-29/passes-258-259.md#depth-256-relay) · [Permissions](2026-12-29/passes-258-259.md#permission-decisions) · [Event training](2026-12-29/passes-258-259.md#event-training) |
 | [December 29, 2026 · Pass 260](2026-12-29/pass-260.md) | Constant status responses across revisions and seed recall versus actions | [Event training](2026-12-29/pass-260.md#event-training-across-revisions) · [Room actions](2026-12-29/pass-260.md#seed-recall-and-room-actions) |
+| [December 29, 2026 · Passes 261–262](2026-12-29/passes-261-262.md) | Teaching order changed all eight native answers | [Order](2026-12-29/passes-261-262.md#teaching-order) · [Relay](2026-12-29/passes-261-262.md#midpoint-pool-identities) · [Coding](2026-12-29/passes-261-262.md#coding-checks) |
 
 ## Reading the results
 
