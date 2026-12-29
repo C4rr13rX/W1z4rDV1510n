@@ -7,6 +7,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 28–29, 2026](2026-12-29/README.md) | Native relation transfer, feedback for Python skill selection, long chains, sparse correction and authority checks | [Training facts](2026-12-29/facts.tsv) · [Room answers](2026-12-29/rooms.tsv) · [Skill trials](2026-12-29/skills.tsv) · [Depth curves](2026-12-29/depth.tsv) |
 | [December 29, 2026 · Pass 247](2026-12-29/pass-247.md) | Current versus stale permissions, status retrieval and a frozen coding trial | [Replay outcomes](2026-12-29/pass-247.md#permission-freshness) · [Execution results](2026-12-29/pass-247.md#coding-trial) |
 | [December 29, 2026 · Passes 248–249](2026-12-29/passes-248-249.md) | Permission context, branching paths and wording controls | [Status checks](2026-12-29/passes-248-249.md#permission-context) · [Converging paths](2026-12-29/passes-248-249.md#converging-paths) · [Wording](2026-12-29/passes-248-249.md#wording-and-coding) |
+| [December 29, 2026 · Pass 250](2026-12-29/pass-250.md) | Native reach, completed 64- and 128-transfer comparisons, and activation checks | [Routing](2026-12-29/pass-250.md#routing) · [Context](2026-12-29/pass-250.md#context) · [Blocked execution trial](2026-12-29/pass-250.md#execution-controls) |
 
 ## Reading the results
 
