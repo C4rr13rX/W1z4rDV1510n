@@ -9,6 +9,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 29, 2026 · Passes 248–249](2026-12-29/passes-248-249.md) | Permission context, branching paths and wording controls | [Status checks](2026-12-29/passes-248-249.md#permission-context) · [Converging paths](2026-12-29/passes-248-249.md#converging-paths) · [Wording](2026-12-29/passes-248-249.md#wording-and-coding) |
 | [December 29, 2026 · Pass 250](2026-12-29/pass-250.md) | Native reach, completed 64- and 128-transfer comparisons, and activation checks | [Routing](2026-12-29/pass-250.md#routing) · [Context](2026-12-29/pass-250.md#context) · [Blocked execution trial](2026-12-29/pass-250.md#execution-controls) |
 | [December 29, 2026 · Pass 251](2026-12-29/pass-251.md) | Feedback for four preloaded skills, event delivery and relay timeouts | [First choices](2026-12-29/pass-251.md#first-choices) · [Execution audit](2026-12-29/pass-251.md#execution-audit) · [Context on both revisions](2026-12-29/pass-251.md#event-delivery) · [Historical retry](2026-12-29/pass-251.md#historical-retry) · [Blocked relay](2026-12-29/pass-251.md#relay-timeouts) |
+| [December 29, 2026 · Pass 252](2026-12-29/pass-251.md#pass-252-authority-replay) | Replay of authorized and out-of-scope requests from pass 251 | [Paired candidate rankings](2026-12-29/pass-251.md#pass-252-authority-replay) |
 
 ## Reading the results
 

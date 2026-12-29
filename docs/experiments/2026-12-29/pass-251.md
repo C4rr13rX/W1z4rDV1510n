@@ -62,3 +62,9 @@ The [pass 250 routing comparison](pass-250.md#caller-assisted-relay) extended to
 The feedback run used [revision 9617b702](https://github.com/C4rr13rX/W1z4rDV1510n/commit/9617b702cf99042fec5edcf069a074d63aa48423), a 128-probe budget and the same development fixture across conditions. SHA-256 prefixes were `146855c52bd3689a` for the library, `0edcb1f64a0d8ae5` for the feedback probe and `35ca2f2448b8f239` for the development fixture. The main event run and the relay attempt used the same revision and probe budget, with executable SHA-256 prefixes `2d886cab0467e6c6` and `fcca05e480c54a12` respectively. The version 2 research profile for Hyp3rF0cu$ prioritized the feedback comparison after the reference checks. No condition met the criteria for promotion.
 
 The feedback comparison measures selection and retrieval from a fixed library. It provides no score for generating new code, native tool dispatch, typed or rendered chat, or held-out integration. The [earlier eight-skill study](README.md#2-can-execution-feedback-improve-skill-selection) used a different training schedule and case set.
+
+## Pass 252 authority replay
+
+**December 29 update.** The replay paired each of four authorized requests with its out-of-scope counterpart under each feedback condition. Within **12/12 pairs**, the saved request and context bytes were identical and the brain returned the same nonempty list of candidate IDs in the same order. Neutral training returned four candidates per request. Measured and rotated feedback each returned one, even when the choice was wrong.
+
+The native input lacked the scope distinction. Only the caller could use it to prevent a write. The replay checked the original 54 development records from revision `9617b702` and reproduced the earlier scores. It added no training, inference calls or executions. The planned test of independently observed authority did not run.
