@@ -5,6 +5,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | Date | Experiments | Evidence |
 |---|---|---|
 | [December 28–29, 2026](2026-12-29/README.md) | Native relation transfer, feedback for Python skill selection, long chains, sparse correction and authority checks | [Training facts](2026-12-29/facts.tsv) · [Room answers](2026-12-29/rooms.tsv) · [Skill trials](2026-12-29/skills.tsv) · [Depth curves](2026-12-29/depth.tsv) |
+| [December 29, 2026 · Pass 247](2026-12-29/pass-247.md) | Current versus stale permissions, status retrieval and a frozen coding trial | [Replay outcomes](2026-12-29/pass-247.md#permission-freshness) · [Execution results](2026-12-29/pass-247.md#coding-trial) |
 
 ## Reading the results
 
