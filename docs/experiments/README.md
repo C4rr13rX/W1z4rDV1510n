@@ -18,6 +18,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 29, 2026 · Pass 260](2026-12-29/pass-260.md) | Constant status responses across revisions and seed recall versus actions | [Event training](2026-12-29/pass-260.md#event-training-across-revisions) · [Room actions](2026-12-29/pass-260.md#seed-recall-and-room-actions) |
 | [December 29, 2026 · Passes 261–262](2026-12-29/passes-261-262.md) | Teaching order changed all eight native answers | [Order](2026-12-29/passes-261-262.md#teaching-order) · [Relay](2026-12-29/passes-261-262.md#midpoint-pool-identities) · [Coding](2026-12-29/passes-261-262.md#coding-checks) |
 | [December 29, 2026 · Pass 263](2026-12-29/pass-263.md) | October repeated the same wrong answer after the lesson swap | [Order comparison](2026-12-29/pass-263.md#teaching-order-on-the-october-build) · [Relay attempts](2026-12-29/pass-263.md#depth-512-relay-attempts) · [Coding retry](2026-12-29/pass-263.md#pass-262-coding-retry) |
+| [December 29, 2026 · Pass 263 closeout](2026-12-29/pass-263.md#pass-263-closeout) | Four relay timeouts, four deferred trials and a coding build timeout | [Final trial counts](2026-12-29/pass-263.md#pass-263-closeout) |
 
 ## Reading the results
 

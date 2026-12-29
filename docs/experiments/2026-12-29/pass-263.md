@@ -26,3 +26,11 @@ Pass 262 reached its deadline before launch. In pass 263, the individual process
 After the [first build attempt](passes-261-262.md#coding-checks), the retry made an unavailable October diagnostic optional. The independent reference edit passed again. The later build’s compiler availability check timed out, and too little time remained to start the October build. The same 18 planned responses remain unscored. Neither reference edit came from the brain.
 
 These checks establish no held-out all-domain result, typed or rendered chat performance, or autonomous code execution.
+
+## Pass 263 closeout
+
+**Relay.** The final review accounted for all eight planned trials. All four runs configured to test the contested connection at step 129 timed out. The four planned for step 257 never launched. One timed-out process recorded 408 consecutive transfers on the caller-routed neighboring request with shared pools. It stopped before the final answer. Neither placement has a completed comparison or an accuracy score.
+
+**Teaching order.** The retry reversed the order of the eight test cases for each of the two reinstatement-first training sequences. The deadline arrived before either run started. The [seven missing observations from pass 262](passes-261-262.md#teaching-order) remain unresolved.
+
+**Coding.** The independent reference edit passed. On revision `9617b702`, the compiler availability check succeeded this time, but compilation exceeded its 105-second limit. The runner required two minutes of remaining time to launch the October build. Only one minute remained. Neither build reached inference. All 18 planned responses across standard integration and autonomous budgets 64 and 128 remain unscored.
