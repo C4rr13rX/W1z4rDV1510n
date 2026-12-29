@@ -13,6 +13,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 29, 2026 · Pass 253](2026-12-29/pass-253.md) | One depth-256 relay pair completed on retry, six still unresolved | [Relay retry](2026-12-29/pass-253.md#caller-assisted-relay) · [Blocked trials](2026-12-29/pass-253.md#blocked-development-trials) |
 | [December 29, 2026 · Pass 254](2026-12-29/pass-253.md#pass-254-follow-up) | Relay and permission retries blocked before launch | [Trial status](2026-12-29/pass-253.md#pass-254-follow-up) |
 | [December 29, 2026 · Passes 255–256](2026-12-29/pass-253.md#passes-255-and-256) | Event probe build timeout and deferred retries | [Setup and trial counts](2026-12-29/pass-253.md#passes-255-and-256) |
+| [December 29, 2026 · Pass 257](2026-12-29/pass-253.md#pass-257-relay-plan) | Equal deadlines selected for the relay retry | [Selection and launch status](2026-12-29/pass-253.md#pass-257-relay-plan) |
 
 ## Reading the results
 

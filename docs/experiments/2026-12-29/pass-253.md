@@ -39,3 +39,9 @@ All 80 requests stopped before inference. They contribute no hits, misses or con
 - **Pass 256** reranked the saved permission experiment. The available time expired before the selected test could run.
 
 The unscored set covers four relay requests across the two layouts, 12 permission requests and 48 event requests across both revisions. Repeated scheduling adds no independent cases. The six unresolved relay pairs remain open.
+
+## Pass 257 relay plan
+
+**December 29 update.** Hyp3rF0cu$ reranked saved development evidence from `9617b702` and selected separate 40-second limits for each layout. The planned caller-assisted comparison paired a withdrawal control with a valid request in reverse teaching order. Checking both would distinguish a correct rejection from a layout that stays silent on every request.
+
+The run window closed before dispatch. The same four relay, 12 permission and 48 event requests from passes 255 and 256 remain unscored. The ranking chose a test design and established no performance winner.
