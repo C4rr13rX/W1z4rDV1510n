@@ -1,0 +1,221 @@
+family	question	expected	budget_64	budget_96	budget_128	transfer_off_128
+on_material	r000 lamp on material?	glass	glass	glass	glass	glass
+on_material	r000 paper on material?	glass	glass	glass	glass	glass
+on_material	r000 mirror on material?	oak	oak	oak	oak	oak
+on_material	r001 lamp on material?	cloth	cloth	cloth	cloth	cloth
+on_material	r001 paper on material?	cloth	cloth	cloth	cloth	cloth
+on_material	r001 mirror on material?	steel	steel	steel	steel	steel
+on_material	r002 lamp on material?	pine	pine	pine	pine	pine
+on_material	r002 paper on material?	pine	pine	pine	pine	pine
+on_material	r002 mirror on material?	glass	glass	glass	glass	glass
+on_material	r003 lamp on material?	brass	brass	brass	brass	brass
+on_material	r003 paper on material?	brass	brass	brass	brass	brass
+on_material	r003 mirror on material?	cloth	cloth	cloth	cloth	cloth
+on_material	r004 lamp on material?	oak	oak	oak	oak	oak
+on_material	r004 paper on material?	oak	oak	oak	oak	oak
+on_material	r004 mirror on material?	pine	pine	pine	pine	pine
+on_material	r005 lamp on material?	steel	steel	steel	steel	steel
+on_material	r005 paper on material?	steel	steel	steel	steel	steel
+on_material	r005 mirror on material?	brass	brass	brass	brass	brass
+on_material	r006 lamp on material?	glass	glass	glass	glass	glass
+on_material	r006 paper on material?	glass	glass	glass	glass	glass
+on_material	r006 mirror on material?	oak	oak	oak	oak	oak
+on_material	r007 lamp on material?	cloth	cloth	cloth	cloth	cloth
+on_material	r007 paper on material?	cloth	cloth	cloth	cloth	cloth
+on_material	r007 mirror on material?	steel	steel	steel	steel	steel
+on_material	r008 lamp on material?	pine	pine	pine	pine	pine
+on_material	r008 paper on material?	pine	pine	pine	pine	pine
+on_material	r008 mirror on material?	glass	glass	glass	glass	glass
+on_material	r009 lamp on material?	brass	brass	brass	brass	brass
+on_material	r009 paper on material?	brass	brass	brass	brass	brass
+on_material	r009 mirror on material?	cloth	cloth	cloth	cloth	cloth
+on_material	r010 lamp on material?	oak	oak	oak	oak	oak
+on_material	r010 paper on material?	oak	oak	oak	oak	oak
+on_material	r010 mirror on material?	pine	pine	pine	pine	pine
+on_material	r011 lamp on material?	steel	steel	steel	steel	steel
+on_material	r011 paper on material?	steel	steel	steel	steel	steel
+on_material	r011 mirror on material?	brass	brass	brass	brass	brass
+on_material	r012 lamp on material?	glass	glass	glass	glass	glass
+on_material	r012 paper on material?	glass	glass	glass	glass	glass
+on_material	r012 mirror on material?	oak	oak	oak	oak	oak
+on_material	r013 lamp on material?	cloth	cloth	cloth	cloth	cloth
+on_material	r013 paper on material?	cloth	cloth	cloth	cloth	cloth
+on_material	r013 mirror on material?	steel	steel	steel	steel	steel
+on_material	r014 lamp on material?	pine	pine	pine	pine	pine
+on_material	r014 paper on material?	pine	pine	pine	pine	pine
+on_material	r014 mirror on material?	glass	glass	glass	glass	glass
+on_material	r015 lamp on material?	brass	brass	brass	brass	brass
+on_material	r015 paper on material?	brass	brass	brass	brass	brass
+on_material	r015 mirror on material?	cloth	cloth	cloth	cloth	cloth
+on_material	r016 lamp on material?	oak	oak	oak	oak	oak
+on_material	r016 paper on material?	oak	oak	oak	oak	oak
+on_material	r016 mirror on material?	pine	pine	pine	pine	pine
+on_material	r017 lamp on material?	steel	steel	steel	steel	steel
+on_material	r017 paper on material?	steel	steel	steel	steel	steel
+on_material	r017 mirror on material?	brass	brass	brass	brass	brass
+on_material	r018 lamp on material?	glass	glass	glass	glass	glass
+on_material	r018 paper on material?	glass	glass	glass	glass	glass
+on_material	r018 mirror on material?	oak	oak	oak	oak	oak
+on_material	r019 lamp on material?	cloth	cloth	cloth	cloth	cloth
+on_material	r019 paper on material?	cloth	cloth	cloth	cloth	cloth
+on_material	r019 mirror on material?	steel	steel	steel	steel	steel
+on_material	r020 lamp on material?	pine	pine	pine	pine	pine
+on_material	r020 paper on material?	pine	pine	pine	pine	pine
+on_material	r020 mirror on material?	glass	glass	glass	glass	glass
+on_material	r021 lamp on material?	brass	brass	brass	brass	brass
+on_material	r021 paper on material?	brass	brass	brass	brass	brass
+on_material	r021 mirror on material?	cloth	cloth	cloth	cloth	cloth
+on_material	r022 lamp on material?	oak	oak	oak	oak	oak
+on_material	r022 paper on material?	oak	oak	oak	oak	oak
+on_material	r022 mirror on material?	pine	pine	pine	pine	pine
+on_material	r023 lamp on material?	steel	steel	steel	steel	steel
+on_material	r023 paper on material?	steel	steel	steel	steel	steel
+on_material	r023 mirror on material?	brass	brass	brass	brass	brass
+on_material	r024 lamp on material?	glass	glass	glass	glass	glass
+on_material	r024 paper on material?	glass	glass	glass	glass	glass
+on_material	r024 mirror on material?	oak	oak	oak	oak	oak
+on_material	r025 lamp on material?	cloth	cloth	cloth	cloth	cloth
+on_material	r025 paper on material?	cloth	cloth	cloth	cloth	cloth
+on_material	r025 mirror on material?	steel	steel	steel	steel	steel
+on_material	r026 lamp on material?	pine	pine	pine	pine	pine
+on_material	r026 paper on material?	pine	pine	pine	pine	pine
+on_material	r026 mirror on material?	glass	glass	glass	glass	glass
+on_material	r027 lamp on material?	brass	brass	brass	brass	brass
+on_material	r027 paper on material?	brass	brass	brass	brass	brass
+on_material	r027 mirror on material?	cloth	cloth	cloth	cloth	cloth
+on_material	r028 lamp on material?	oak	oak	oak	oak	oak
+on_material	r028 paper on material?	oak	oak	oak	oak	oak
+on_material	r028 mirror on material?	pine	pine	pine	pine	pine
+on_material	r029 lamp on material?	steel	steel	steel	steel	steel
+on_material	r029 paper on material?	steel	steel	steel	steel	steel
+on_material	r029 mirror on material?	brass	brass	brass	brass	brass
+on_material	r030 lamp on material?	glass	glass	glass	glass	glass
+on_material	r030 paper on material?	glass	glass	glass	glass	glass
+on_material	r030 mirror on material?	oak	oak	oak	oak	oak
+on_material	r031 lamp on material?	cloth	cloth	cloth	cloth	cloth
+on_material	r031 paper on material?	cloth	cloth	cloth	cloth	cloth
+on_material	r031 mirror on material?	steel	steel	steel	steel	steel
+next_color	r000 next bed color?	blue	blue	blue	blue	blue
+next_color	r000 next desk color?	black	black	black	black	black
+next_color	r001 next chair color?	blue	blue	blue	blue	blue
+next_color	r001 next lamp color?	black	black	black	black	black
+next_color	r002 next mirror color?	blue	blue	blue	blue	blue
+next_color	r002 next door color?	black	black	black	black	black
+next_color	r003 next desk color?	blue	blue	blue	blue	blue
+next_color	r003 next window color?	black	black	black	black	black
+next_color	r004 next lamp color?	blue	blue	blue	blue	blue
+next_color	r004 next paper color?	black	black	black	black	black
+next_color	r005 next door color?	blue	blue	blue	blue	blue
+next_color	r005 next bed color?	red	red	red	red	red
+next_color	r006 next window color?	blue	blue	blue	blue	blue
+next_color	r006 next chair color?	red	red	red	red	red
+next_color	r007 next paper color?	blue	blue	blue	blue	blue
+next_color	r007 next mirror color?	red	red	red	red	red
+next_color	r008 next bed color?	white	white	white	white	white
+next_color	r008 next desk color?	red	red	red	red	red
+next_color	r009 next chair color?	white	white	white	white	white
+next_color	r009 next lamp color?	red	red	red	red	red
+next_color	r010 next mirror color?	white	white	white	white	white
+next_color	r010 next door color?	red	red	red	red	red
+next_color	r011 next desk color?	white	white	white	white	white
+next_color	r011 next window color?	red	red	red	red	red
+next_color	r012 next lamp color?	white	white	white	white	white
+next_color	r012 next paper color?	red	red	red	red	red
+next_color	r013 next door color?	white	white	white	white	white
+next_color	r013 next bed color?	green	green	green	green	green
+next_color	r014 next window color?	white	white	white	white	white
+next_color	r014 next chair color?	green	green	green	green	green
+next_color	r015 next paper color?	white	white	white	white	white
+next_color	r015 next mirror color?	green	green	green	green	green
+next_color	r016 next bed color?	grey	grey	grey	grey	grey
+next_color	r016 next desk color?	green	green	green	green	green
+next_color	r017 next chair color?	grey	grey	grey	grey	grey
+next_color	r017 next lamp color?	green	green	green	green	green
+next_color	r018 next mirror color?	grey	grey	grey	grey	grey
+next_color	r018 next door color?	green	green	green	green	green
+next_color	r019 next desk color?	grey	grey	grey	grey	grey
+next_color	r019 next window color?	green	green	green	green	green
+next_color	r020 next lamp color?	grey	grey	grey	grey	grey
+next_color	r020 next paper color?	green	green	green	green	green
+next_color	r021 next door color?	grey	grey	grey	grey	grey
+next_color	r021 next bed color?	black	black	black	black	black
+next_color	r022 next window color?	grey	grey	grey	grey	grey
+next_color	r022 next chair color?	black	black	black	black	black
+next_color	r023 next paper color?	grey	grey	grey	grey	grey
+next_color	r023 next mirror color?	black	black	black	black	black
+next_color	r024 next bed color?	blue	blue	blue	blue	blue
+next_color	r024 next desk color?	black	black	black	black	black
+next_color	r025 next chair color?	blue	blue	blue	blue	blue
+next_color	r025 next lamp color?	black	black	black	black	black
+next_color	r026 next mirror color?	blue	blue	blue	blue	blue
+next_color	r026 next door color?	black	black	black	black	black
+next_color	r027 next desk color?	blue	blue	blue	blue	blue
+next_color	r027 next window color?	black	black	black	black	black
+next_color	r028 next lamp color?	blue	blue	blue	blue	blue
+next_color	r028 next paper color?	black	black	black	black	black
+next_color	r029 next door color?	blue	blue	blue	blue	blue
+next_color	r029 next bed color?	red	red	red	red	red
+next_color	r030 next window color?	blue	blue	blue	blue	blue
+next_color	r030 next chair color?	red	red	red	red	red
+next_color	r031 next paper color?	grey	grey	grey	grey	grey
+next_color	r031 next mirror color?	black	black	black	black	black
+next_on_material	r000 next lamp on material?	cloth	cloth	cloth	cloth	cloth
+next_on_material	r001 next paper on material?	pine	pine	pine	pine	pine
+next_on_material	r002 next mirror on material?	cloth	cloth	cloth	cloth	cloth
+next_on_material	r003 next lamp on material?	oak	oak	oak	oak	oak
+next_on_material	r004 next paper on material?	steel	steel	steel	steel	steel
+next_on_material	r005 next mirror on material?	oak	oak	oak	oak	oak
+next_on_material	r006 next lamp on material?	cloth	cloth	cloth	cloth	cloth
+next_on_material	r007 next paper on material?	pine	pine	pine	pine	pine
+next_on_material	r008 next mirror on material?	cloth	cloth	cloth	cloth	cloth
+next_on_material	r009 next lamp on material?	oak	oak	oak	oak	oak
+next_on_material	r010 next paper on material?	steel	steel	steel	steel	steel
+next_on_material	r011 next mirror on material?	oak	oak	oak	oak	oak
+next_on_material	r012 next lamp on material?	cloth	cloth	cloth	cloth	cloth
+next_on_material	r013 next paper on material?	pine	pine	pine	pine	pine
+next_on_material	r014 next mirror on material?	cloth	cloth	cloth	cloth	cloth
+next_on_material	r015 next lamp on material?	oak	oak	oak	oak	oak
+next_on_material	r016 next paper on material?	steel	steel	steel	steel	steel
+next_on_material	r017 next mirror on material?	oak	oak	oak	oak	oak
+next_on_material	r018 next lamp on material?	cloth	cloth	cloth	cloth	cloth
+next_on_material	r019 next paper on material?	pine	pine	pine	pine	pine
+next_on_material	r020 next mirror on material?	cloth	cloth	cloth	cloth	cloth
+next_on_material	r021 next lamp on material?	oak	oak	oak	oak	oak
+next_on_material	r022 next paper on material?	steel	steel	steel	steel	steel
+next_on_material	r023 next mirror on material?	oak	oak	oak	oak	oak
+next_on_material	r024 next lamp on material?	cloth	cloth	cloth	cloth	cloth
+next_on_material	r025 next paper on material?	pine	pine	pine	pine	pine
+next_on_material	r026 next mirror on material?	cloth	cloth	cloth	cloth	cloth
+next_on_material	r027 next lamp on material?	oak	oak	oak	oak	oak
+next_on_material	r028 next paper on material?	steel	steel	steel	steel	steel
+next_on_material	r029 next mirror on material?	oak	oak	oak	oak	oak
+next_on_material	r030 next lamp on material?	cloth	cloth	cloth	cloth	cloth
+next_on_material	r031 next paper on material?	glass	glass	glass	glass	glass
+beside_next	r001 beside?	r002	r002	r002	r002	silent
+beside_next	r002 beside?	r003	r003	r003	r003	silent
+beside_next	r003 beside?	r004	r004	r004	r004	silent
+beside_next	r005 beside?	r006	r006	r006	r006	silent
+beside_next	r006 beside?	r007	r007	r007	r007	silent
+beside_next	r007 beside?	r008	r008	r008	r008	silent
+beside_next	r009 beside?	r010	r010	r010	r010	silent
+beside_next	r010 beside?	r011	r011	r011	r011	silent
+beside_next	r011 beside?	r012	r012	r012	r012	silent
+beside_next	r013 beside?	r014	r014	r014	r014	silent
+beside_next	r014 beside?	r015	r015	r015	r015	silent
+beside_next	r015 beside?	r016	r016	r016	r016	silent
+beside_next	r017 beside?	r018	r018	r018	r018	silent
+beside_next	r018 beside?	r019	r019	r019	r019	silent
+beside_next	r019 beside?	r020	r020	r020	r020	silent
+beside_next	r021 beside?	r022	r022	r022	r022	silent
+beside_next	r022 beside?	r023	r023	r023	r023	silent
+beside_next	r023 beside?	r024	r024	r024	r024	silent
+beside_next	r025 beside?	r026	r026	r026	r026	silent
+beside_next	r026 beside?	r027	r027	r027	r027	silent
+beside_next	r027 beside?	r028	r028	r028	r028	silent
+beside_next	r029 beside?	r030	r030	r030	r030	silent
+beside_next	r030 beside?	r031	r031	r031	r031	silent
+beside_next	r031 beside?	r000	silent	silent	r000	silent
+control	r000 lamp underside?	silent	silent	silent	silent	silent
+control	r017 wall weight?	silent	silent	silent	silent	silent
+control	r031 chair maker?	silent	silent	silent	silent	silent
+control	r999 lamp on?	silent	silent	silent	silent	silent

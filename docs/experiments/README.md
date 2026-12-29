@@ -1,0 +1,16 @@
+# W1z4rDV1510n experiment log
+
+The reports track what the brain returned, which steps the caller supplied and which controls failed. Scores apply to the named fixtures. Counts from different tasks, checkpoints or repeated prompts should stay separate.
+
+| Date | Experiments | Evidence |
+|---|---|---|
+| [December 28–29, 2026](2026-12-29/README.md) | Native relation transfer, feedback for Python skill selection, long chains, sparse correction and authority checks | [Training facts](2026-12-29/facts.tsv) · [Room answers](2026-12-29/rooms.tsv) · [Skill trials](2026-12-29/skills.tsv) · [Depth curves](2026-12-29/depth.tsv) |
+
+## Reading the results
+
+- **Native** means the reported answer came directly from the named brain call.
+- **Caller-assisted** means a driver supplied routing, comparisons, filtering or execution. Reports identify which operations it performed.
+- **Replay** means a later decision used previously recorded observations. A replay contributes no new independent examples.
+- **Blocked** means the trial produced no score. Missing measurements and timeouts stay outside accuracy totals.
+
+For each new comparison, record the revision, fixture and split, training recipe, inference settings, controls and denominator. Keep failures and corrections visible. Report output from the brain separately from typed or rendered responses, and distinguish a proposed action from a successful execution.

@@ -2,6 +2,8 @@
 
 A distributed intelligence node that learns to physically describe its environment — not by classification, but by growing structure from what it observes. CPU and RAM native. No GPUs required.
 
+[Latest experiments and results](docs/experiments/README.md)
+
 ---
 
 ## What this is — for scientists, engineers, AI architects, and security professionals
@@ -791,6 +793,18 @@ derivation path `examples/scorecard.rs`, `crates/node/src/brain_api.rs` and
 ---
 
 ## Benchmarks
+
+### Integration and feedback experiments · December 28–29, 2026
+
+With a budget of 128 derivation probes and relation transfer enabled, `integrate_autonomous` answered **216/216 held-out questions** about 32 synthetic rooms and declined all four unknowns. With transfer disabled, it answered 192/216. All 24 omissions were questions about which room was beside another. This experiment used one training epoch and a different fixture from the historical scorecard below.
+
+| Experiment | Best observed result | What the test supplied |
+|---|---|---|
+| Python skill selection | **320/320** valid trials after feedback, up from 116/320 with neutral training | Eight existing functions, type and permission context, and a caller that executed the selection. All 40 ambiguous controls still received a proposal. |
+| Chained integration | **10/10** paths correct across 256 transfers, **8/8** controls declined | The caller supplied the sequence of 257 active pools and isolated conflicting bindings before training. |
+| Error recovery | **9/9** injected faults repaired, **120/120** healthy routes preserved | A second group of chains checked disputed routes. A clean flat lookup also got 129/129. |
+
+These tests measure specific capabilities. Open-ended code generation, conversational fluency and the full cross-domain benchmark remain unverified. [Read the methods, negative results and trial data](docs/experiments/2026-12-29/README.md).
 
 ### Integration: deriving answers that were never taught
 
