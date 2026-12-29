@@ -8,6 +8,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 29, 2026 · Pass 247](2026-12-29/pass-247.md) | Current versus stale permissions, status retrieval and a frozen coding trial | [Replay outcomes](2026-12-29/pass-247.md#permission-freshness) · [Execution results](2026-12-29/pass-247.md#coding-trial) |
 | [December 29, 2026 · Passes 248–249](2026-12-29/passes-248-249.md) | Permission context, branching paths and wording controls | [Status checks](2026-12-29/passes-248-249.md#permission-context) · [Converging paths](2026-12-29/passes-248-249.md#converging-paths) · [Wording](2026-12-29/passes-248-249.md#wording-and-coding) |
 | [December 29, 2026 · Pass 250](2026-12-29/pass-250.md) | Native reach, completed 64- and 128-transfer comparisons, and activation checks | [Routing](2026-12-29/pass-250.md#routing) · [Context](2026-12-29/pass-250.md#context) · [Blocked execution trial](2026-12-29/pass-250.md#execution-controls) |
+| [December 29, 2026 · Pass 251](2026-12-29/pass-251.md) | Feedback for four preloaded skills, event delivery and relay timeouts | [First choices](2026-12-29/pass-251.md#first-choices) · [Execution audit](2026-12-29/pass-251.md#execution-audit) · [Context](2026-12-29/pass-251.md#event-delivery) · [Blocked relay](2026-12-29/pass-251.md#relay-timeouts) |
 
 ## Reading the results
 

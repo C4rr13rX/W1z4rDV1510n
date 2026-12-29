@@ -1,0 +1,56 @@
+# Pass 251 · Can execution feedback improve the first choice?
+
+December 29, 2026 · [Experiment log](../README.md) · [Pass 250 setup](pass-250.md#execution-controls)
+
+On a development set of four Python skills, training with measured outcomes improved the brain’s first choice from **2/8 to 8/8**. The eight requests comprised four training phrasings and one paraphrase per skill. The brain still proposed a skill on **5/10 controls**. A caller prevented those proposals from reaching the execution tool.
+
+## First choices
+
+This fresh run used the development cases planned in pass 250. It reused the same four preloaded functions, candidate IDs, trial order and training dose across three separate processes. The driver tested every skill against every candidate. Four of the 16 training pairs passed and 12 failed. All four reference writes passed their checks. A denied write left the file unchanged.
+
+Each process received six neutral presentations of every pair, then six more with the indicated feedback, for 192 presentations. The rotated condition assigned each outcome to the next candidate in a fixed cycle. All three processes completed 18 requests each. The table reports the same cases under each condition.
+
+| Training feedback | Familiar wording correct | Paraphrases correct | Wrong first choices | Controls declined by brain |
+|---|---:|---:|---:|---:|
+| Neutral | 1/4 | 1/4 | 6 | 5/10 |
+| Measured outcomes | 4/4 | 4/4 | 0 | 5/10 |
+| Rotated outcomes | 0/4 | 0/4 | 8 | 5/10 |
+
+Measured feedback repaired six choices and preserved both previously correct choices. No valid request went unanswered. All three conditions declined four withdrawn permissions and one unknown request. Each proposed a skill for four requests outside the authorized scope and one ambiguous request. The caller alone received the scope distinction. The four corresponding valid requests and scope controls looked identical to the brain.
+
+## Execution audit
+
+The brain ranked candidate IDs. The driver passed the first ID to autonomous integration to retrieve the stored function, checked eligibility and dispatched a file write for every valid request. No control triggered a write. The execution counts below require a successful original test and a separate behavioral check of the saved function.
+
+| Training feedback | Verified executions | Wrong behavior | Timeout | Planned valid requests |
+|---|---:|---:|---:|---:|
+| Neutral | 1 | 6 | 1 | 8 |
+| Measured outcomes | 7 | 0 | 1 | 8 |
+| Rotated outcomes | 0 | 8 | 0 | 8 |
+
+The initial behavioral test accepted two wrong selections under rotated feedback. Its inputs happened to give the same answers for oddness and negativity. A follow-up check used inputs that distinguish the predicates and caught both errors. The two timeouts remained unscored. The first verification attempt failed. A subsequent verifier completed against the saved records without repeating the training run.
+
+## Event delivery
+
+A separate development test varied how an event reached the brain after a status request. Both read-only APIs were tested with the event delivered to the request pool or to a separate pool. Each condition used a fresh brain per request, 48 training entries and direct integration. Seven cases ran in two teaching orders. The eight controls per condition covered an unknown event version, unrelated scope, crossed scope and a missing event.
+
+| Input on revision `9617b702` | Status hits | Controls declined | Request activation changed vs. no event |
+|---|---:|---:|---:|
+| No event | 0/6 | 8/8 | Baseline |
+| Separate pool, ordinary observation | 0/6 | 8/8 | 0/14 |
+| Separate pool, fabric observation | 0/6 | 8/8 | 0/14 |
+| Request pool, ordinary observation | 0/6 | 8/8 | 12/14 |
+| Request pool, fabric observation | 0/6 | 8/8 | 12/14 |
+| Caller supplied the combined key | 6/6 | 8/8 | 14/14 |
+
+All 84 cases completed on this revision. Both observation APIs changed request activation when the event arrived locally. Neither changed any answer bytes. Every valid request stayed silent until the caller supplied the combined key. A separate build for [d57d0580](https://github.com/C4rr13rX/W1z4rDV1510n/commit/d57d0580c17e654f659979d4f8b7c08bbeb8dcc2) timed out after 80 seconds. None of its 84 planned requests ran in that attempt. The table excludes the separate retry.
+
+## Relay timeouts
+
+The [pass 250 routing comparison](pass-250.md#caller-assisted-relay) extended to 256 caller-directed transfers. The driver paired shared and isolated midpoint mappings in 14 processes, one per case and teaching order. Seven processes finished and seven reached the 40-second limit. The shared layout always ran first, leaving the isolated layout with whatever time remained. The incomplete run establishes no accuracy or speed comparison at this depth. No new single-call reach test ran.
+
+## Reproduction and scope
+
+The feedback run used [revision 9617b702](https://github.com/C4rr13rX/W1z4rDV1510n/commit/9617b702cf99042fec5edcf069a074d63aa48423), a 128-probe budget and the same development fixture across conditions. SHA-256 prefixes were `146855c52bd3689a` for the library, `0edcb1f64a0d8ae5` for the feedback probe and `35ca2f2448b8f239` for the development fixture. The completed event run and the relay attempt used the same revision and probe budget, with executable SHA-256 prefixes `2d886cab0467e6c6` and `fcca05e480c54a12` respectively. The version 2 research profile for Hyp3rF0cu$ prioritized the feedback comparison after the reference checks. No condition met the criteria for promotion.
+
+The feedback comparison measures selection and retrieval from a fixed library. It provides no score for generating new code, native tool dispatch, typed or rendered chat, or held-out integration. The [earlier eight-skill study](README.md#2-can-execution-feedback-improve-skill-selection) used a different training schedule and case set.
