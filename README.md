@@ -814,6 +814,8 @@ With a budget of 128 derivation probes and relation transfer enabled, `integrate
 
 A [separate depth-256 development comparison](docs/experiments/2026-12-29/passes-258-259.md) found **14/14** correct decisions with isolated mappings versus **10/14** with shared mappings. The caller supplied the route. In a separate permission test, native event observation still produced proposals on all four ineligible requests.
 
+In a [two-case depth-512 follow-up](docs/experiments/2026-12-29/passes-264-265.md), both caller-routed mappings preserved the valid answer. Shared pools also returned it for a withdrawn request. Isolated pools declined that request at transfer 129.
+
 These tests measure specific capabilities. Open-ended code generation, conversational fluency and the full cross-domain benchmark remain unverified. [Read the methods, negative results and trial data](docs/experiments/2026-12-29/README.md).
 
 ### Integration: deriving answers that were never taught

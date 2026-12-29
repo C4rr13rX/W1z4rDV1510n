@@ -19,6 +19,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 29, 2026 · Passes 261–262](2026-12-29/passes-261-262.md) | Teaching order changed all eight native answers | [Order](2026-12-29/passes-261-262.md#teaching-order) · [Relay](2026-12-29/passes-261-262.md#midpoint-pool-identities) · [Coding](2026-12-29/passes-261-262.md#coding-checks) |
 | [December 29, 2026 · Pass 263](2026-12-29/pass-263.md) | October repeated the same wrong answer after the lesson swap | [Order comparison](2026-12-29/pass-263.md#teaching-order-on-the-october-build) · [Relay attempts](2026-12-29/pass-263.md#depth-512-relay-attempts) · [Coding retry](2026-12-29/pass-263.md#pass-262-coding-retry) |
 | [December 29, 2026 · Pass 263 closeout](2026-12-29/pass-263.md#pass-263-closeout) | Four relay timeouts, four deferred trials and a coding build timeout | [Final trial counts](2026-12-29/pass-263.md#pass-263-closeout) |
+| [December 29, 2026 · Passes 264–265](2026-12-29/passes-264-265.md) | Isolated mappings preserved the valid neighbor and rejected the withdrawal at depth 512 | [Caller-assisted relay](2026-12-29/passes-264-265.md#depth-512-relay) · [Native controls](2026-12-29/passes-264-265.md#native-event-controls) |
 
 ## Reading the results
 
