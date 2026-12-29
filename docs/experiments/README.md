@@ -11,6 +11,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 29, 2026 · Pass 251](2026-12-29/pass-251.md) | Feedback for four preloaded skills, event delivery and relay timeouts | [First choices](2026-12-29/pass-251.md#first-choices) · [Execution audit](2026-12-29/pass-251.md#execution-audit) · [Context on both revisions](2026-12-29/pass-251.md#event-delivery) · [Historical retry](2026-12-29/pass-251.md#historical-retry) · [Blocked relay](2026-12-29/pass-251.md#relay-timeouts) |
 | [December 29, 2026 · Pass 252](2026-12-29/pass-251.md#pass-252-authority-replay) | Replay of authorized and out-of-scope requests from pass 251 | [Paired candidate rankings](2026-12-29/pass-251.md#pass-252-authority-replay) |
 | [December 29, 2026 · Pass 253](2026-12-29/pass-253.md) | One depth-256 relay pair completed on retry, six still unresolved | [Relay retry](2026-12-29/pass-253.md#caller-assisted-relay) · [Blocked trials](2026-12-29/pass-253.md#blocked-development-trials) |
+| [December 29, 2026 · Pass 254](2026-12-29/pass-253.md#pass-254-follow-up) | Relay and permission retries blocked before launch | [Trial status](2026-12-29/pass-253.md#pass-254-follow-up) |
 
 ## Reading the results
 

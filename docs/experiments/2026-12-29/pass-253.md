@@ -26,3 +26,7 @@ The probe used [revision 9617b702](https://github.com/C4rr13rX/W1z4rDV1510n/comm
 | Joint versus separate event training with matched exposure, reversed event arrival and a caller-qualified control | 48 | The available time expired before either build started. Each of `9617b702` and [d57d0580](https://github.com/C4rr13rX/W1z4rDV1510n/commit/d57d0580c17e654f659979d4f8b7c08bbeb8dcc2) had 24 planned requests. |
 
 All 80 requests stopped before inference. They contribute no hits, misses or control decisions. This pass adds no native reach, typed or rendered output, tool execution or held-out benchmark result.
+
+## Pass 254 follow-up
+
+**December 29 update.** The development window closed before the planned relay and permission checks on `9617b702` began. The two selected reverse-order relay pairs received no new attempts, so all six unresolved pairs from pass 253 remain open. The permission check carried forward the same 12 requests, six with native input and six with caller qualification. None ran. These are the same cases counted above and add no new failures or accuracy measurements.
