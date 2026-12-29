@@ -8,7 +8,20 @@ These are development experiments on disposable brains. Held-out questions were 
 
 ## 1. What did relation transfer contribute?
 
-The brain learned 744 facts about 32 rooms in one epoch. The 216 questions tested material through a support relation (96), color in the next room (64), material through both relations (32) and an adjacent room inferred from a different relation (24). No test question matched a training query. The four negative controls covered missing attributes and an unknown room. This fixture had no conflicting teachings.
+The brain learned 744 question–answer pairs in one pass. Each **room** is a text ID from `r000` through `r031`. It identifies which bed, chair, mirror, desk, lamp, door, window and paper the question refers to. The input contains no images, coordinates or floor plan.
+
+| Example from the run | Answer | What it measures |
+|---|---|---|
+| `r000 lamp on?` | `desk` | A fact supplied in training |
+| `r000 desk material?` | `glass` | A second training fact |
+| `r000 lamp on material?` | `glass` | Combine the two facts to identify the material of the supporting object. The lamp itself is steel. |
+| `r017 next?` | `r018` | A trained link to the next ID in a circular sequence |
+| `r017 beside?` | `r018` | Apply a second wording learned in other rooms to this link |
+| `r017 wall weight?` | No answer | Recognize missing information. The room exists, but no training pair describes a wall or its weight. |
+
+Every room has a `next?` link, including `r031` back to `r000`. In eight rooms, starting at `r000` and then every fourth room, training also supplied `beside?` with the same answer. The other 24 rooms tested whether the brain could transfer that wording. Here “beside” means the single next ID in the sequence.
+
+The 216 held-out questions comprised 96 about the material of a supporting object, 64 about color in the next room, 32 combining both relations and 24 using `beside?`. None matched a training query. Four separately scored controls asked about three missing details in known rooms and one unknown room (`r999`). This fixture had no conflicting teachings.
 
 | Derivation probes | Relation transfer | Correct | Wrong | Silent | Unknowns declined |
 |---:|---|---:|---:|---:|---:|
@@ -27,7 +40,7 @@ At 64 and 96 probes the single omission was `r031 beside?`. At 128 the answer wa
 1. Start with a fresh brain. Set binding emergence to 3 and moment history to 256. Use byte passthrough pools 1 and 2 with prefixes `q` and `a`. Set recent atoms to 2048, concept emergence to 2, maximum concept members to 64, decay to 0.0001 and prune floor to 0.005.
 2. With the initial derivation budget at 64, call `pretrain_binding_episode` on each query and answer pair and `eem_mut().induce_from_episode` on its bytes. Check recall in the original fixture order, using `decode_best_trained_binding` with `integrate` as fallback. For each room in numerical order, check color then material for bed, chair, mirror, desk, lamp, door, window and paper. Then check on and near for lamp, paper and mirror, followed by next and, every fourth room starting at zero, beside.
 3. Set the test budget. Change the transfer switch only for the disabled comparison. Follow the published question order because earlier calls can warm caches. Use `observe_read_only`, `integrate_autonomous` and `finish_read_only_inference`. Use the build defaults for threshold (100), depth (3) and visits (200). Score the returned answer bytes directly.
-4. The 128-probe run took 44.21 seconds wall time, including setup. Timed inference calls including controls totaled 30.98 seconds. Host load and cache state affect timing.
+4. The 128-probe run took 44.21 seconds from start to finish, including setup. This elapsed duration is also called wall-clock time. Timed inference calls including controls totaled 30.98 seconds. Host load and cache state affect timing.
 
 </details>
 

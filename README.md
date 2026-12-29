@@ -248,7 +248,7 @@ to any later one.
 What the bound costs was measured by lifting it entirely (`max_atom_fanout = 0`)
 and changing nothing else, `python tools/scorecard.py --scales 16,64`:
 
-| scale | integration % | wrong % | peak MB | hub fan-out | terminals | wall s |
+| scale | integration % | wrong % | peak MB | hub fan-out | terminals | elapsed (s) |
 |---|---|---|---|---|---|---|
 | 16 | 44.3 → 50.8 | 35.8 → 34.1 | 24.9 → 28.0 | 512 → 2,976 | 68,943 → 94,370 | 29.9 → 52.2 |
 | 64 | 20.5 → 32.5 | 31.9 → 35.2 | 40.1 → 51.9 | 512 → 11,904 | 26,827 → 189,436 | 121.8 → 335.0 |
@@ -438,8 +438,8 @@ Two obvious repairs have now been priced and neither works.
   **+6.97 points** at scale 64 (77.286 → 84.259) and **+12.96/+8.80/+7.64** at scales
   1/4/16, at **wrong 0.0 and recall 100.0 everywhere**, and the RAM cost does not
   reproduce: peak moved 16.9 → 16.6, 19.3 → 19.5, 25.6 → 25.5, 39.8 → 39.7 MB across a
-  doubled budget. A probe is a read-only fabric observation, so it buys wall (77 s →
-  116 s at scale 64) and not residency. 64 and 128 agree to the last printed digit, so
+  doubled budget. Each probe is a read-only fabric observation. Elapsed time rose from 77 s to
+  116 s at scale 64 while peak memory stayed roughly constant. 64 and 128 agree to the last printed digit, so
   **64 is the knee** and is now the shipped default.
 - **Memoise the splice scan.** `derive_by_substitution` already caches, per question
   *shape* `(n, k)`, the deletion that finds the taught sub-question and the splice points
@@ -794,9 +794,17 @@ derivation path `examples/scorecard.rs`, `crates/node/src/brain_api.rs` and
 
 ## Benchmarks
 
+### How to read the room tests
+
+A **room** is a label that groups text facts about the same set of eight objects. The brain receives short questions and answers as bytes. For example, it learns that in room `r000` the lamp rests on the desk and the desk is made of glass. The new question `r000 lamp on material?` asks for the material of the object supporting the lamp. The answer is **glass**, even though the lamp itself is steel.
+
+Room IDs form a loop. In the 32-room run, `next?` takes `r000` to `r001` and `r031` back to `r000`. The benchmark uses `beside?` as another way to ask for that same successor. It tests whether the brain can reuse a learned relationship across room IDs. No floor plan, images or physical distances are supplied.
+
+**Wall time** (shown as **elapsed (s)** in the tables) is the time from start to finish in seconds. The word `wall` in the test question `r017 wall weight?` has a separate role. Room `r017` is known, but the training facts describe no wall or weight. The correct behavior is to return no answer.
+
 ### Integration and feedback experiments · December 28–29, 2026
 
-With a budget of 128 derivation probes and relation transfer enabled, `integrate_autonomous` answered **216/216 held-out questions** about 32 synthetic rooms and declined all four unknowns. With transfer disabled, it answered 192/216. All 24 omissions were questions about which room was beside another. This experiment used one training epoch and a different fixture from the historical scorecard below.
+With a budget of 128 derivation probes and relation transfer enabled, `integrate_autonomous` answered **216/216 held-out questions** about 32 synthetic rooms and declined all four unknowns. With transfer disabled, it answered 192/216. All 24 omissions were questions about which room was beside another. This experiment used one training epoch and was run separately from the historical scorecard below.
 
 | Experiment | Best observed result | What the test supplied |
 |---|---|---|
@@ -807,6 +815,8 @@ With a budget of 128 derivation probes and relation transfer enabled, `integrate
 These tests measure specific capabilities. Open-ended code generation, conversational fluency and the full cross-domain benchmark remain unverified. [Read the methods, negative results and trial data](docs/experiments/2026-12-29/README.md).
 
 ### Integration: deriving answers that were never taught
+
+Each unit of scale adds eight rooms. Scales 1, 4, 16 and 64 therefore use 8, 32, 128 and 512 rooms.
 
 The primary measurement is `python tools/scorecard.py --stress`, which trains a synthetic world of rooms, objects and properties at four scales and then asks **held-out** questions — questions no training episode contained. Every number below is read back off `docs/scorecard-baseline.json`, which is committed — so a reader can check the table against a file in this repository rather than against a run nobody can reproduce. (Peak RSS jitters a few tenths of a MB run to run, so quoting it from a different run than the one that set the baseline is how a table like this goes quietly wrong.)
 
@@ -824,7 +834,7 @@ what a flat-latency goal needs from its own instrument, so a latency check belon
 `derivation_probes_per_attempt` — bit-reproducible, and what `infer_ms` is made of — rather
 than on the clock.
 
-| scale | facts | recall % | integration % | **wrong %** | peak MB | wall s |
+| scale | facts | recall % | integration % | **wrong %** | peak MB | elapsed (s) |
 |---|---|---|---|---|---|---|
 | 1 | 186 | 100.0 | 74.1 | **0.0** | 16.5 | 0.6 |
 | 4 | 744 | 100.0 | 76.9 | **0.0** | 19.1 | 3.9 |
@@ -882,7 +892,7 @@ That is also why the budget-starvation measurement reads as a refutation and is 
 
 Passing the target pool through to the score half, changing nothing else (`python tools/scorecard.py --stress`, read back off `logs/scorecard-latest.json`):
 
-| scale | integration % | wrong % | recall % | empty (on_material) | peak MB | wall s |
+| scale | integration % | wrong % | recall % | empty (on_material) | peak MB | elapsed (s) |
 |---|---|---|---|---|---|---|
 | 1 | 74.07 → 74.07 | 0.0 → 0.0 | 100.0 | 2 → 2 | 16.5 → 16.9 | 12.1 |
 | 4 | 76.85 → 76.85 | 0.0 → 0.0 | 100.0 | 2 → 2 | 19.1 → 19.4 | 3.0 |
@@ -899,7 +909,7 @@ Consulting the exact route bought 0.46 points at scale 64, and the reason is one
 
 Exact ordered sensory identity now keeps its slot. The output is still at most 512 candidates, so nothing is bought in latency or in resident bodies. `python tools/scorecard.py --scales 16,64`, read back off `logs/scorecard-latest.json`:
 
-| scale | integration % | wrong % | recall % | on_material | empty | peak MB | wall s |
+| scale | integration % | wrong % | recall % | on_material | empty | peak MB | elapsed (s) |
 |---|---|---|---|---|---|---|---|
 | 16 | 65.62 → **77.55** | 0.0 | 100.0 | 291/384 → 382/384 | 93 → 2 | 25.7 → 25.8 | 27.5 |
 | 64 | 39.00 → **77.29** | 0.0 | 100.0 | 647/1536 → 1534/1536 | 889 → 2 | 39.3 → 40.3 | 69.2 |
