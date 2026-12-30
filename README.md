@@ -816,6 +816,8 @@ A [separate depth-256 development comparison](docs/experiments/2026-12-29/passes
 
 In a [two-case depth-512 follow-up](docs/experiments/2026-12-29/passes-264-265.md), both caller-routed mappings preserved the valid answer. Shared pools also returned it for a withdrawn request. Isolated pools declined that request at transfer 129.
 
+On [one caller-directed 1,024-step route](docs/experiments/2026-12-30/pass-287.md#restoring-the-final-transition), restoring three lessons for the final pool pair changed silence to the correct endpoint. All 1,024 steps matched taught transitions. The neighboring route and missing interior link controls remain open.
+
 In a [matched permission test](docs/experiments/2026-12-29/passes-269-270.md#native-integration-by-source-pool), the caller chose which pool to read. Native integration scored **6/6** from the event pool and **0/6** from the request pool. The same request appeared in every trial. A [replay using only the last event](docs/experiments/2026-12-29/pass-271.md) reproduced all six event-pool answers without reading the request.
 
 In the [event-order follow-up](docs/experiments/2026-12-29/passes-272-273.md), native integration made **6/8 correct decisions**. It declined all four controls and answered both chronological histories correctly. It repeated both errors of the last-event lookup when the same events arrived in reverse order.
