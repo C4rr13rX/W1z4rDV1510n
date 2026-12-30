@@ -820,6 +820,8 @@ In a [matched permission test](docs/experiments/2026-12-29/passes-269-270.md#nat
 
 In the [event-order follow-up](docs/experiments/2026-12-29/passes-272-273.md), native integration made **6/8 correct decisions**. It declined all four controls and answered both chronological histories correctly. It repeated both errors of the last-event lookup when the same events arrived in reverse order.
 
+A [follow-up with wrong-subject histories](docs/experiments/2026-12-29/passes-280-281.md#wrong-subject-controls) exposed a limit of those controls. Both revisions declined all four histories containing an unfamiliar byte but accepted two of four incorrect histories made entirely of familiar bytes. Each revision scored **8/10** including two valid answers.
+
 These tests measure specific capabilities. Open-ended code generation, conversational fluency and the full cross-domain benchmark remain unverified. [Read the methods, negative results and trial data](docs/experiments/2026-12-29/README.md).
 
 ### Integration: deriving answers that were never taught
