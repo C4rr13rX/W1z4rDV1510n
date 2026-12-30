@@ -822,6 +822,8 @@ In the [event-order follow-up](docs/experiments/2026-12-29/passes-272-273.md), n
 
 A [follow-up with wrong-subject histories](docs/experiments/2026-12-29/passes-280-281.md#wrong-subject-controls) exposed a limit of those controls. Both revisions declined all four histories containing an unfamiliar byte but accepted two of four incorrect histories made entirely of familiar bytes. Each revision scored **8/10** including two valid answers.
 
+In [four mixed-subject pairs](docs/experiments/2026-12-30/pass-282.md#subject-and-arrival-order), each revision answered **4/4** correctly when the relevant event came last and **0/4** when it came first. A [separate coding study](docs/experiments/2026-12-30/pass-282.md#unseen-coding-requests) retained a taught edit across 13 training runs but produced no answer to either unseen request.
+
 These tests measure specific capabilities. Open-ended code generation, conversational fluency and the full cross-domain benchmark remain unverified. [Read the methods, negative results and trial data](docs/experiments/2026-12-29/README.md).
 
 ### Integration: deriving answers that were never taught
