@@ -26,6 +26,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 29, 2026 · Passes 269–270](2026-12-29/passes-269-270.md) | Event pool 6/6 versus request pool 0/6 on one request across two teaching orders | [Native comparison](2026-12-29/passes-269-270.md#native-integration-by-source-pool) · [Relay timeouts](2026-12-29/passes-269-270.md#caller-assisted-relay) |
 | [December 29, 2026 · Pass 271](2026-12-29/pass-271.md) | A lookup that ignored the request reproduced all six event-pool outputs. It missed both reversed histories in an earlier set. | [Offline replay](2026-12-29/pass-271.md) |
 | [December 29, 2026 · Passes 272–273](2026-12-29/passes-272-273.md) | Native integration missed both reversed histories and matched the last-event lookup on every case | [Event order](2026-12-29/passes-272-273.md#event-arrival-order) · [Relay and coding trials](2026-12-29/passes-272-273.md#relay-and-coding-trials) |
+| [December 29, 2026 · Pass 273 follow-up](2026-12-29/passes-272-273.md#pass-273-activity-check) | Two histories required different answers but ended with identical recorded activity in both observed pools | [Activity comparison](2026-12-29/passes-272-273.md#pass-273-activity-check) |
 
 ## Reading the results
 
