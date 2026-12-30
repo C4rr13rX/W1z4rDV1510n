@@ -17,3 +17,9 @@ The intended route was native event-pool integration with caller-supplied events
 Hyp3rF0cu$ ranked a 1,024-hop comparison of training with and without lessons after hop 129 first, based on design ratings. The separate caller-assisted 512-hop control stopped at the time check before launching a child process. Neither depth produced an answer. Both the relay and event plans cited revision `9617b702`.
 
 There were no new typed, rendered, executed or held-out results.
+
+## Pass 277 retry
+
+The coding replay had a second checksum issue. The preflight check compared lowercase hexadecimal text with an uppercase link receipt. Rehashing the pass 272 runner and decoding both archived checksums confirmed that all 32 bytes matched. The text comparison fails before ranking or inference. No coding rows or execution grades were recorded for this retry.
+
+Hyp3rF0cu$ again prioritized the wrong-subject comparison on `9617b702`. The input matched the [ten prepared cases](#wrong-subject-control) byte for byte. The time check recorded zero minutes remaining before launch. Neither revision produced an event-pool result, so the question of whether unfamiliar bytes explain the earlier declines remains open.
