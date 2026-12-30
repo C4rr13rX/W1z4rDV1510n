@@ -52,6 +52,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 30, 2026 · Pass 303](2026-12-30/pass-303.md) | Doubling the probe budget left all 22 paired outputs unchanged. Both routes recalled the two taught edits. Neither solved the new requirement. | [Native results](2026-12-30/pass-303.md#native-results) · [Replay and controls](2026-12-30/pass-303.md#replay-and-controls) |
 | [December 30, 2026 · Pass 304](2026-12-30/pass-304.md) | The repeatability test expired before dispatch. An independent audit verified all 13 archived training schedules and outputs. The wording comparison remains incomplete. | [Blocked attempts](2026-12-30/pass-304.md#blocked-attempts) · [Archive audit](2026-12-30/pass-304.md#archive-audit) |
 | [December 30, 2026 · Pass 305](2026-12-30/pass-305.md) | The eight new wording checks were blocked. The other eight records came from pass 304. The repeatability test also expired before dispatch. | [Training overlap](2026-12-30/pass-305.md#training-overlap) · [Blocked tests](2026-12-30/pass-305.md#blocked-tests) |
+| [December 30, 2026 · Pass 306 and independent trials](2026-12-30/pass-306.md) | Recall of the second taught edit varied across runs. Neither native route supplied the requested change in any of four wording conditions. | [Direct recall](2026-12-30/pass-306.md#direct-recall) · [Wording and controls](2026-12-30/pass-306.md#wording-and-controls) |
 
 ## Reading the results
 
