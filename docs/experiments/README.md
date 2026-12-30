@@ -23,6 +23,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 29, 2026 · Pass 266](2026-12-29/pass-266.md) | Same control, different false acceptances across revisions | [Native comparison](2026-12-29/pass-266.md#same-control-different-wrong-answers) · [Coding archive check](2026-12-29/pass-266.md#coding-archive-check) |
 | [December 29, 2026 · Pass 267](2026-12-29/pass-267.md) | Event replay retained one prior pair, three retries blocked | [Coverage and controls](2026-12-29/pass-267.md#event-replay) |
 | [December 29, 2026 · Pass 268](2026-12-29/pass-268.md) | Both revisions accepted wrong-scope evidence in both lesson orders. The later revision also lost both valid answers. | [Four matched pairs](2026-12-29/pass-268.md#native-permission-check) · [Pending trials](2026-12-29/pass-268.md#pending-trials) |
+| [December 29, 2026 · Passes 269–270](2026-12-29/passes-269-270.md) | Event pool 6/6 versus request pool 0/6 on one request across two teaching orders | [Native comparison](2026-12-29/passes-269-270.md#native-integration-by-source-pool) · [Relay timeouts](2026-12-29/passes-269-270.md#caller-assisted-relay) |
 
 ## Reading the results
 
