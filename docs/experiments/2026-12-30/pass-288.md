@@ -26,7 +26,7 @@ The retry used four training episodes, the same starting checkpoint across runs,
 | Readout | Taught request | Two unseen requests | Controls declined | False proposals |
 |---|---|---|---:|---:|
 | Autonomous integration | Recalled | Both silent | 10/13 | 3/13 |
-| Scored decoder, pool 1 | Recalled | Two unverified proposals | 0/13 | 13/13 |
+| Scored decoder, pool 1 | Recalled | [One unverified, one wrong](pass-290.md#file-evidence) | 0/13 | 13/13 |
 | Scored decoder, pools 1 and 2 | Silent | Both silent | 13/13 | 0/13 |
 
 Joint scoring removed the three false proposals seen with autonomous integration, but it also lost the valid recall. The single-pool decoder returned the original edit on both unseen requests, including the one that required new behavior. No proposal was executed. A separate four-call baseline without directory evidence reproduced the taught edit, missed both unseen requests and declined the unknown request.
