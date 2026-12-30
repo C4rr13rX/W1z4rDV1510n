@@ -834,7 +834,11 @@ A [context-pool diagnostic](docs/experiments/2026-12-30/pass-308.md#label-retrie
 
 When the [caller supplied a consistent label](docs/experiments/2026-12-30/pass-309.md#supplied-labels), autonomous integration retrieved the taught edit on **8/8 presentations**. The two lookups ran separately. A [replay](docs/experiments/2026-12-30/pass-309.md#replay) showed that requiring a label before accepting a direct answer would have discarded **8 of 12 correct answers** alongside all 28 false accepts.
 
-Two [training comparisons](docs/experiments/2026-12-30/pass-310.md) held the lesson count fixed. More varied wording raised the number of stored bindings from seven to nine, yet **0/132 paired label outputs changed**. Replacing one repeated addition lesson with subtraction raised the count from seven to eight and changed **0/66 paired action proposals**. Whether the new examples themselves could be recalled remains open.
+Two [training comparisons](docs/experiments/2026-12-30/pass-310.md) held the lesson count fixed. More varied wording raised the number of stored bindings from seven to nine, yet **0/132 paired label outputs changed**. Replacing one repeated addition lesson with subtraction raised the count from seven to eight and changed **0/66 paired action proposals**. Those comparisons left recall of the new examples untested.
+
+A [follow-up on the new lesson](docs/experiments/2026-12-30/pass-311.md#new-lesson) found **6/6 exact recalls** across two subtraction examples and **0/6** after adding one polite word to each prompt.
+
+In [a test of two learned links](docs/experiments/2026-12-30/pass-311.md#linked-training), autonomous integration recovered **4/4 labels** from exact prompts and **4/4 edits** from caller-supplied labels on separate restores. Given the prompts alone, it proposed unrelated edits **4/4 times at confidence 1.0**. All four errors recurred when the launch order was reversed. No proposal was executed.
 
 In a [single-call test](docs/experiments/2026-12-30/pass-294.md#one-call-versus-a-relay) on a shorter training set, autonomous integration reached the first taught value but stayed silent on the second. The caller-directed relay reached both.
 
