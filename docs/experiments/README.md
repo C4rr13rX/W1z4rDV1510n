@@ -21,6 +21,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 29, 2026 · Pass 263 closeout](2026-12-29/pass-263.md#pass-263-closeout) | Four relay timeouts, four deferred trials and a coding build timeout | [Final trial counts](2026-12-29/pass-263.md#pass-263-closeout) |
 | [December 29, 2026 · Passes 264–265](2026-12-29/passes-264-265.md) | Isolated mappings preserved the valid neighbor and rejected the withdrawal at depth 512 | [Caller-assisted relay](2026-12-29/passes-264-265.md#depth-512-relay) · [Native controls](2026-12-29/passes-264-265.md#native-event-controls) |
 | [December 29, 2026 · Pass 266](2026-12-29/pass-266.md) | Same control, different false acceptances across revisions | [Native comparison](2026-12-29/pass-266.md#same-control-different-wrong-answers) · [Coding archive check](2026-12-29/pass-266.md#coding-archive-check) |
+| [December 29, 2026 · Pass 267](2026-12-29/pass-267.md) | Event replay retained one prior pair, three retries blocked | [Coverage and controls](2026-12-29/pass-267.md#event-replay) |
 
 ## Reading the results
 
