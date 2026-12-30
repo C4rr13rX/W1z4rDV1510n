@@ -54,6 +54,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 30, 2026 · Pass 305](2026-12-30/pass-305.md) | The eight new wording checks were blocked. The other eight records came from pass 304. The repeatability test also expired before dispatch. | [Training overlap](2026-12-30/pass-305.md#training-overlap) · [Blocked tests](2026-12-30/pass-305.md#blocked-tests) |
 | [December 30, 2026 · Pass 306 and independent trials](2026-12-30/pass-306.md) | Recall of the second taught edit varied across runs. Neither native route supplied the requested change in any of four wording conditions. | [Direct recall](2026-12-30/pass-306.md#direct-recall) · [Wording and controls](2026-12-30/pass-306.md#wording-and-controls) |
 | [December 30, 2026 · Pass 307 and independent studies](2026-12-30/pass-307.md) | Alternating coding lessons changed 0/88 paired answers. Both native routes failed to distinguish a named edit target from a filename used only as an example. | [Training order](2026-12-30/pass-307.md#training-order) · [Filename roles](2026-12-30/pass-307.md#filename-roles) |
+| [December 30, 2026 · Pass 308 and independent studies](2026-12-30/pass-308.md) | Consistent labels matched the unlabelled baseline. Autonomous integration retrieved the labels for exact taught prompts but stayed silent on both unseen requests. | [Action proposals](2026-12-30/pass-308.md#action-proposals) · [Label retrieval](2026-12-30/pass-308.md#label-retrieval) |
 
 ## Reading the results
 
