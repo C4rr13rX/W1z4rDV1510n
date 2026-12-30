@@ -30,6 +30,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 29, 2026 · Passes 274–275](2026-12-29/passes-274-275.md) | October and the later revision each scored 6/8, with the same two arrival-order errors | [Historical comparison](2026-12-29/passes-274-275.md#event-order-across-revisions) · [Control limitation](2026-12-29/passes-274-275.md#what-the-controls-leave-open) |
 | [December 29, 2026 · Pass 276](2026-12-29/pass-276.md) | Coding replay stopped on a mistyped checksum. The event and relay trials ran out of time before launch. | [Launch checks](2026-12-29/pass-276.md#coding-replay) |
 | [December 29, 2026 · Pass 277](2026-12-29/pass-276.md#pass-277-retry) | The runner checksum matched byte for byte. The event trial reached its deadline before launch. | [Retry checks](2026-12-29/pass-276.md#pass-277-retry) |
+| [December 29, 2026 · Passes 278–279](2026-12-29/passes-278-279.md) | Removing one lesson left both unseen requests unanswered. The recalled patch passed direct tests in both runs. | [Native replay](2026-12-29/passes-278-279.md#pass-278-training-comparison) · [Executor timeouts](2026-12-29/passes-278-279.md#pass-279-execution-checks) |
 
 ## Reading the results
 
