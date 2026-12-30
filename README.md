@@ -828,6 +828,8 @@ In [four mixed-subject pairs](docs/experiments/2026-12-30/pass-282.md#subject-an
 
 In a [single-call test](docs/experiments/2026-12-30/pass-294.md#one-call-versus-a-relay) on a shorter training set, autonomous integration reached the first taught value but stayed silent on the second. The caller-directed relay reached both.
 
+In a [separate conflict test](docs/experiments/2026-12-30/pass-295.md#conflict-controls), the caller-directed relay solved **8/8** valid cases and falsely accepted **8/8** conflicts. Both steps reported high grounding on every false accept.
+
 In a [ten-request coding comparison](docs/experiments/2026-12-30/pass-288.md#direct-and-autonomous-integration), direct integration returned the same speculative edit every time, including on all seven invalid requests. Autonomous integration declined all seven controls and remained silent on both unseen requests.
 
 These tests measure specific capabilities. Open-ended code generation, conversational fluency and the full cross-domain benchmark remain unverified. [Read the methods, negative results and trial data](docs/experiments/2026-12-29/README.md).
