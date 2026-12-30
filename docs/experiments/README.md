@@ -22,6 +22,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 29, 2026 · Passes 264–265](2026-12-29/passes-264-265.md) | Isolated mappings preserved the valid neighbor and rejected the withdrawal at depth 512 | [Caller-assisted relay](2026-12-29/passes-264-265.md#depth-512-relay) · [Native controls](2026-12-29/passes-264-265.md#native-event-controls) |
 | [December 29, 2026 · Pass 266](2026-12-29/pass-266.md) | Same control, different false acceptances across revisions | [Native comparison](2026-12-29/pass-266.md#same-control-different-wrong-answers) · [Coding archive check](2026-12-29/pass-266.md#coding-archive-check) |
 | [December 29, 2026 · Pass 267](2026-12-29/pass-267.md) | Event replay retained one prior pair, three retries blocked | [Coverage and controls](2026-12-29/pass-267.md#event-replay) |
+| [December 29, 2026 · Pass 268](2026-12-29/pass-268.md) | Both revisions accepted wrong-scope evidence in both lesson orders. The later revision also lost both valid answers. | [Four matched pairs](2026-12-29/pass-268.md#native-permission-check) · [Pending trials](2026-12-29/pass-268.md#pending-trials) |
 
 ## Reading the results
 
