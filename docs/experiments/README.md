@@ -48,6 +48,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 30, 2026 · Pass 299](2026-12-30/pass-299.md) | Removing a shared prefix left all eight conflict errors unchanged. Timeouts prevented complete scores for the 64-step and coding comparisons. | [Prefix control](2026-12-30/pass-299.md#does-a-shared-prefix-explain-the-shorter-answer) · [64 steps](2026-12-30/pass-299.md#blocked-64-step-comparison) · [Coding](2026-12-30/pass-299.md#blocked-coding-comparison) |
 | [December 30, 2026 · Passes 297–299 review](2026-12-30/pass-299-grounding.md) | Both steps reported high grounding on 104 correct answers and 64 conflict errors. The same pattern held after removing repeated inputs. | [Tier counts](2026-12-30/pass-299-grounding.md#what-each-step-reported) · [Scope](2026-12-30/pass-299-grounding.md#scope-and-reproduction) |
 | [December 30, 2026 · Passes 300–301](2026-12-30/pass-301.md) | The 64 versus 128 probe comparison did not run. Reviewing the prior coding trials showed that the secondary edit tested different skills across runs. | [Blocked attempts](2026-12-30/pass-301.md#blocked-attempts) · [Coding baseline](2026-12-30/pass-301.md#rechecking-the-coding-baseline) |
+| [December 30, 2026 · Pass 302](2026-12-30/pass-301.md#pass-302-update-for-december-30-2026) | The work window expired before inference. The earlier coding runner was verified for its 11 original requests. | [Baseline scope](2026-12-30/pass-301.md#rechecking-the-coding-baseline) |
 
 ## Reading the results
 
