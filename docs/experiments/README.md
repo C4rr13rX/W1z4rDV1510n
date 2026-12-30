@@ -28,6 +28,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 29, 2026 · Passes 272–273](2026-12-29/passes-272-273.md) | Native integration missed both reversed histories and matched the last-event lookup on every case | [Event order](2026-12-29/passes-272-273.md#event-arrival-order) · [Relay and coding trials](2026-12-29/passes-272-273.md#relay-and-coding-trials) |
 | [December 29, 2026 · Pass 273 follow-up](2026-12-29/passes-272-273.md#pass-273-activity-check) | Two histories required different answers but ended with identical recorded activity in both observed pools | [Activity comparison](2026-12-29/passes-272-273.md#pass-273-activity-check) |
 | [December 29, 2026 · Passes 274–275](2026-12-29/passes-274-275.md) | October and the later revision each scored 6/8, with the same two arrival-order errors | [Historical comparison](2026-12-29/passes-274-275.md#event-order-across-revisions) · [Control limitation](2026-12-29/passes-274-275.md#what-the-controls-leave-open) |
+| [December 29, 2026 · Pass 276](2026-12-29/pass-276.md) | Coding replay stopped on a mistyped checksum. The event and relay trials ran out of time before launch. | [Launch checks](2026-12-29/pass-276.md#coding-replay) |
 
 ## Reading the results
 
