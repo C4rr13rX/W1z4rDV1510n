@@ -826,6 +826,8 @@ A [follow-up with wrong-subject histories](docs/experiments/2026-12-29/passes-28
 
 In [four mixed-subject pairs](docs/experiments/2026-12-30/pass-282.md#subject-and-arrival-order), each revision answered **4/4** correctly when the relevant event came last and **0/4** when it came first. A [separate coding study](docs/experiments/2026-12-30/pass-282.md#unseen-coding-requests) retained a taught edit across 13 training runs but produced no answer to either unseen request.
 
+In a [single-call test](docs/experiments/2026-12-30/pass-294.md#one-call-versus-a-relay) on a shorter training set, autonomous integration reached the first taught value but stayed silent on the second. The caller-directed relay reached both.
+
 In a [ten-request coding comparison](docs/experiments/2026-12-30/pass-288.md#direct-and-autonomous-integration), direct integration returned the same speculative edit every time, including on all seven invalid requests. Autonomous integration declined all seven controls and remained silent on both unseen requests.
 
 These tests measure specific capabilities. Open-ended code generation, conversational fluency and the full cross-domain benchmark remain unverified. [Read the methods, negative results and trial data](docs/experiments/2026-12-29/README.md).
