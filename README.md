@@ -832,6 +832,8 @@ A [repeatability check](docs/experiments/2026-12-30/pass-306.md#direct-recall) f
 
 A [context-pool diagnostic](docs/experiments/2026-12-30/pass-308.md#label-retrieval) asked for a training label separately from the code. Autonomous integration recovered the label on **8/8 presentations of two taught prompts**, including when the labels were swapped. It returned no label for the paraphrase or changed requirement. Consistent labels left [action proposals](docs/experiments/2026-12-30/pass-308.md#action-proposals) unchanged from the unlabelled baseline.
 
+When the [caller supplied a consistent label](docs/experiments/2026-12-30/pass-309.md#supplied-labels), autonomous integration retrieved the taught edit on **8/8 presentations**. The two lookups ran separately. A [replay](docs/experiments/2026-12-30/pass-309.md#replay) showed that requiring a label before accepting a direct answer would have discarded **8 of 12 correct answers** alongside all 28 false accepts.
+
 In a [single-call test](docs/experiments/2026-12-30/pass-294.md#one-call-versus-a-relay) on a shorter training set, autonomous integration reached the first taught value but stayed silent on the second. The caller-directed relay reached both.
 
 At [16 and 32 steps](docs/experiments/2026-12-30/pass-297.md#checking-the-path), the caller-directed relay and a shortcut that supplied the final cue both answered **10/10** valid requests correctly at each depth. The relay gave **2/10** false answers on controls. The shortcut gave **6/10** because it bypassed a missing link. Both single-call endpoint methods stayed silent.
