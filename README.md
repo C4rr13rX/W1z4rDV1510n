@@ -816,7 +816,7 @@ A [separate depth-256 development comparison](docs/experiments/2026-12-29/passes
 
 In a [two-case depth-512 follow-up](docs/experiments/2026-12-29/passes-264-265.md), both caller-routed mappings preserved the valid answer. Shared pools also returned it for a withdrawn request. Isolated pools declined that request at transfer 129.
 
-In a [matched permission test](docs/experiments/2026-12-29/passes-269-270.md#native-integration-by-source-pool), the caller chose which pool to read. Native integration scored **6/6** from the event pool and **0/6** from the request pool. The same request appeared in every trial. Familiar event wording alone could explain the result.
+In a [matched permission test](docs/experiments/2026-12-29/passes-269-270.md#native-integration-by-source-pool), the caller chose which pool to read. Native integration scored **6/6** from the event pool and **0/6** from the request pool. The same request appeared in every trial. A [replay using only the last event](docs/experiments/2026-12-29/pass-271.md) reproduced all six event-pool answers without reading the request.
 
 These tests measure specific capabilities. Open-ended code generation, conversational fluency and the full cross-domain benchmark remain unverified. [Read the methods, negative results and trial data](docs/experiments/2026-12-29/README.md).
 
