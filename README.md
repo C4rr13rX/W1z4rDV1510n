@@ -840,7 +840,7 @@ A [follow-up on the new lesson](docs/experiments/2026-12-30/pass-311.md#new-less
 
 In [a test of two learned links](docs/experiments/2026-12-30/pass-311.md#linked-training), autonomous integration recovered **4/4 labels** from exact prompts and **4/4 edits** from caller-supplied labels on separate restores. Given the prompts alone, it proposed unrelated edits **4/4 times at confidence 1.0**. All four errors recurred when the launch order was reversed. No proposal was executed.
 
-[Replacing one unrelated training example](docs/experiments/2026-12-30/pass-313.md#lesson-replacement) changed **2 of 64 outputs**. Both times, the same request now elicited the replacement edit. The two unchanged baselines agreed on **64/64**. This traced one error to its training source without improving accuracy.
+Two coding requests picked up wrong edits from different training examples. [Replacing the first example](docs/experiments/2026-12-30/pass-313.md#lesson-replacement) changed only the first request’s proposed edit. [Replacing the second](docs/experiments/2026-12-30/pass-314.md#reciprocal-test) changed only the second request’s proposed edit. Both effects held across two label assignments. **Neither change improved accuracy.**
 
 In a [single-call test](docs/experiments/2026-12-30/pass-294.md#one-call-versus-a-relay) on a shorter training set, autonomous integration reached the first taught value but stayed silent on the second. The caller-directed relay reached both.
 
