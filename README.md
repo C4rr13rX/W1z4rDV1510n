@@ -816,7 +816,7 @@ A [separate depth-256 development comparison](docs/experiments/2026-12-29/passes
 
 In a [two-case depth-512 follow-up](docs/experiments/2026-12-29/passes-264-265.md), both caller-routed mappings preserved the valid answer. Shared pools also returned it for a withdrawn request. Isolated pools declined that request at transfer 129.
 
-On [one caller-directed 1,024-step route](docs/experiments/2026-12-30/pass-287.md#restoring-the-final-transition), restoring three lessons for the final pool pair changed silence to the correct endpoint. All 1,024 steps matched taught transitions. The neighboring route and missing interior link controls remain open.
+On [one caller-directed 1,024-step route](docs/experiments/2026-12-30/pass-287.md#restoring-the-final-transition), restoring three lessons for the final pool pair changed silence to the correct endpoint. All 1,024 steps matched taught transitions. In the [interior omission control](docs/experiments/2026-12-30/pass-288.md#interior-omission), the first 513 outputs stayed identical and the relay stopped at the missing step 514. A separate route remains to be checked.
 
 In a [matched permission test](docs/experiments/2026-12-29/passes-269-270.md#native-integration-by-source-pool), the caller chose which pool to read. Native integration scored **6/6** from the event pool and **0/6** from the request pool. The same request appeared in every trial. A [replay using only the last event](docs/experiments/2026-12-29/pass-271.md) reproduced all six event-pool answers without reading the request.
 
@@ -825,6 +825,8 @@ In the [event-order follow-up](docs/experiments/2026-12-29/passes-272-273.md), n
 A [follow-up with wrong-subject histories](docs/experiments/2026-12-29/passes-280-281.md#wrong-subject-controls) exposed a limit of those controls. Both revisions declined all four histories containing an unfamiliar byte but accepted two of four incorrect histories made entirely of familiar bytes. Each revision scored **8/10** including two valid answers.
 
 In [four mixed-subject pairs](docs/experiments/2026-12-30/pass-282.md#subject-and-arrival-order), each revision answered **4/4** correctly when the relevant event came last and **0/4** when it came first. A [separate coding study](docs/experiments/2026-12-30/pass-282.md#unseen-coding-requests) retained a taught edit across 13 training runs but produced no answer to either unseen request.
+
+In a [ten-request coding comparison](docs/experiments/2026-12-30/pass-288.md#direct-and-autonomous-integration), direct integration returned the same speculative edit every time, including on all seven invalid requests. Autonomous integration declined all seven controls and remained silent on both unseen requests.
 
 These tests measure specific capabilities. Open-ended code generation, conversational fluency and the full cross-domain benchmark remain unverified. [Read the methods, negative results and trial data](docs/experiments/2026-12-29/README.md).
 
