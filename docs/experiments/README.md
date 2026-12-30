@@ -49,6 +49,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 30, 2026 · Passes 297–299 review](2026-12-30/pass-299-grounding.md) | Both steps reported high grounding on 104 correct answers and 64 conflict errors. The same pattern held after removing repeated inputs. | [Tier counts](2026-12-30/pass-299-grounding.md#what-each-step-reported) · [Scope](2026-12-30/pass-299-grounding.md#scope-and-reproduction) |
 | [December 30, 2026 · Passes 300–301](2026-12-30/pass-301.md) | The 64 versus 128 probe comparison did not run. Reviewing the prior coding trials showed that the secondary edit tested different skills across runs. | [Blocked attempts](2026-12-30/pass-301.md#blocked-attempts) · [Coding baseline](2026-12-30/pass-301.md#rechecking-the-coding-baseline) |
 | [December 30, 2026 · Pass 302](2026-12-30/pass-301.md#pass-302-update-for-december-30-2026) | The work window expired before inference. The earlier coding runner was verified for its 11 original requests. | [Baseline scope](2026-12-30/pass-301.md#rechecking-the-coding-baseline) |
+| [December 30, 2026 · Pass 303](2026-12-30/pass-303.md) | Doubling the probe budget left all 22 paired outputs unchanged. Both routes recalled the two taught edits. Neither solved the new requirement. | [Native results](2026-12-30/pass-303.md#native-results) · [Replay and controls](2026-12-30/pass-303.md#replay-and-controls) |
 
 ## Reading the results
 

@@ -826,6 +826,8 @@ A [follow-up with wrong-subject histories](docs/experiments/2026-12-29/passes-28
 
 In [four mixed-subject pairs](docs/experiments/2026-12-30/pass-282.md#subject-and-arrival-order), each revision answered **4/4** correctly when the relevant event came last and **0/4** when it came first. A [separate coding study](docs/experiments/2026-12-30/pass-282.md#unseen-coding-requests) retained a taught edit across 13 training runs but produced no answer to either unseen request.
 
+In a [coding test with two learned edits](docs/experiments/2026-12-30/pass-303.md), increasing the probe budget from 64 to 128 changed **0/22** paired outputs. Both native routes recalled each edit separately. When asked to extend the first edit with a feature from the second, direct integration repeated the old edit and autonomous integration stayed silent.
+
 In a [single-call test](docs/experiments/2026-12-30/pass-294.md#one-call-versus-a-relay) on a shorter training set, autonomous integration reached the first taught value but stayed silent on the second. The caller-directed relay reached both.
 
 At [16 and 32 steps](docs/experiments/2026-12-30/pass-297.md#checking-the-path), the caller-directed relay and a shortcut that supplied the final cue both answered **10/10** valid requests correctly at each depth. The relay gave **2/10** false answers on controls. The shortcut gave **6/10** because it bypassed a missing link. Both single-call endpoint methods stayed silent.
