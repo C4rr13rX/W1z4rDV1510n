@@ -818,6 +818,8 @@ In a [two-case depth-512 follow-up](docs/experiments/2026-12-29/passes-264-265.m
 
 In a [matched permission test](docs/experiments/2026-12-29/passes-269-270.md#native-integration-by-source-pool), the caller chose which pool to read. Native integration scored **6/6** from the event pool and **0/6** from the request pool. The same request appeared in every trial. A [replay using only the last event](docs/experiments/2026-12-29/pass-271.md) reproduced all six event-pool answers without reading the request.
 
+In the [event-order follow-up](docs/experiments/2026-12-29/passes-272-273.md), native integration made **6/8 correct decisions**. It declined all four controls and answered both chronological histories correctly. It repeated both errors of the last-event lookup when the same events arrived in reverse order.
+
 These tests measure specific capabilities. Open-ended code generation, conversational fluency and the full cross-domain benchmark remain unverified. [Read the methods, negative results and trial data](docs/experiments/2026-12-29/README.md).
 
 ### Integration: deriving answers that were never taught

@@ -25,6 +25,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 29, 2026 · Pass 268](2026-12-29/pass-268.md) | Both revisions accepted wrong-scope evidence in both lesson orders. The later revision also lost both valid answers. | [Four matched pairs](2026-12-29/pass-268.md#native-permission-check) · [Pending trials](2026-12-29/pass-268.md#pending-trials) |
 | [December 29, 2026 · Passes 269–270](2026-12-29/passes-269-270.md) | Event pool 6/6 versus request pool 0/6 on one request across two teaching orders | [Native comparison](2026-12-29/passes-269-270.md#native-integration-by-source-pool) · [Relay timeouts](2026-12-29/passes-269-270.md#caller-assisted-relay) |
 | [December 29, 2026 · Pass 271](2026-12-29/pass-271.md) | A lookup that ignored the request reproduced all six event-pool outputs. It missed both reversed histories in an earlier set. | [Offline replay](2026-12-29/pass-271.md) |
+| [December 29, 2026 · Passes 272–273](2026-12-29/passes-272-273.md) | Native integration missed both reversed histories and matched the last-event lookup on every case | [Event order](2026-12-29/passes-272-273.md#event-arrival-order) · [Relay and coding trials](2026-12-29/passes-272-273.md#relay-and-coding-trials) |
 
 ## Reading the results
 
