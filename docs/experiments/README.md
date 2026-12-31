@@ -10,6 +10,7 @@
 | [Coding](2026-12-30/pass-326.md) | **24/24** repeats of two taught edits, **0/12** changed requirements | Caller-assisted autonomous relay 1 → 2 → 4, 32 probes per step |
 | [Coding recall](2026-12-31/pass-338.md#wording-test) | **16/16** taught edits across eight requests, **0/16** with a prefix, 14/14 controls rejected | Caller-assisted autonomous relay, 32 probes per step, no operation labels |
 | [Coding transfer](2026-12-31/pass-341.md#training-variety) | **16/16** with a taught prefix, **0/16** when new to the subject, 56/56 controls rejected per mix | Assisted autonomous relay, 32 probes per step, repeated and varied examples tied |
+| [Taught edit execution](2026-12-31/pass-385.md#taught-edits) | **2/2** files, **8/8** checks on two taught edits. No changed requirement executed. | Native autonomous recall, 64 probes, neutral schedule, caller-run C0d3rV2 delivery and tests |
 
 ## Experiment reports
 
@@ -102,6 +103,8 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 31, 2026 · Passes 349–350](2026-12-31/pass-350.md) | Neither pass launched a native recall test. Free space recovered, but the launch window closed. | [Worker attempts](2026-12-31/pass-350.md#worker-attempts) · [Historical checks](2026-12-31/pass-350.md#historical-checks) |
 | [December 31, 2026 · Passes 351–352 and five-example study](2026-12-31/pass-352.md) | The assisted autonomous relay fell from 64/96 to 56/96 per order. All eight losses involved an omitted example. Reversing the order also exposed 16 wrong first replies. | [Matched losses](2026-12-31/pass-352.md#which-answers-disappeared) · [First replies](2026-12-31/pass-352.md#what-the-final-score-hid) · [Worker attempts](2026-12-31/pass-352.md#worker-attempts) |
 | [December 31, 2026 · Passes 353–355](2026-12-31/pass-355.md) | An audit of 792 earlier presentations traced all 36 wrong native autonomous proposals to two stored background edits. No fresh native query ran in these passes. | [Exact matches](2026-12-31/pass-355.md#two-wrong-edits-accounted-for-all-36-errors) · [Worker attempts](2026-12-31/pass-355.md#worker-attempts) |
+| [December 31, 2026 · Passes 356–383](2026-12-31/pass-383.md) | Exact lookup reproduced both steps of 1,708 archived autonomous relays. Source markers left both disputed orders unresolved in a fresh 128-hop test. | [Training paths](2026-12-31/pass-383.md#exact-lookup) · [Conflicting routes](2026-12-31/pass-383.md#conflicting-routes) · [Caller checks](2026-12-31/pass-383.md#where-coding-evidence-was-lost) |
+| [December 31, 2026 · Pass 385](2026-12-31/pass-385.md) | Two taught edits passed eight execution checks. Swapping training logs changed none of 20 matched marker replies. All 11 dialogue finals stayed silent. | [Restore comparison](2026-12-31/pass-385.md#which-revision-recovered-the-markers) · [Execution](2026-12-31/pass-385.md#taught-edits) · [Dialogue](2026-12-31/pass-385.md#activation-and-dialogue) · [Validation](2026-12-31/pass-385.md#what-counted-as-completion) |
 
 ## Reading the results
 

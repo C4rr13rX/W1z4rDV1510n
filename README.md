@@ -8,6 +8,8 @@ A distributed intelligence node that learns to physically describe its environme
 
 [Coding accuracy check](docs/experiments/2026-12-31/pass-341.md#pass-341-correction) · On two taught requests, native autonomous inference proposed two writes but targeted the wrong files (**0/2**). The caller-assisted autonomous relay recovered **2/2** edits. No edits were executed.
 
+[Taught edit execution](docs/experiments/2026-12-31/pass-385.md#taught-edits) · With a different training schedule, native autonomous recall at 64 probes supplied **2/2** taught edits. The caller delivered them through C0d3rV2 and all **8/8** checks passed. No changed requirement reached execution.
+
 [Latest experiments and results](docs/experiments/README.md)
 
 ---
