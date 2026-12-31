@@ -1,5 +1,16 @@
 # W1z4rDV1510n experiment log
 
+## Best configurations
+
+| Task | Best verified result | Settings |
+|---|---|---|
+| [Native integration](2026-12-29/README.md#1-what-did-relation-transfer-contribute) | **216/216** held-out room questions, 4/4 unknowns declined | Autonomous, relation transfer on, 128 probes |
+| [Python skill selection](2026-12-29/README.md#2-can-execution-feedback-improve-skill-selection) | **320/320** valid executions across 32 requests, 40 false proposals blocked | Eight preloaded functions, execution feedback, caller checks |
+| [Chained pools](2026-12-29/README.md#3-can-longer-paths-and-sparse-feedback-help) | **140/140** valid, 112/112 controls | 32 caller-directed transfers, 128 probes, conflicts isolated |
+| [Coding](2026-12-30/pass-326.md) | **24/24** repeats of two taught edits, **0/12** changed requirements | Caller-assisted autonomous relay 1 → 2 → 4, 32 probes per step |
+
+## Experiment reports
+
 The reports track what the brain returned, which steps the caller supplied and which controls failed. Scores apply to the named fixtures. Counts from different tasks, checkpoints or repeated prompts should stay separate.
 
 | Date | Experiments | Evidence |
@@ -72,6 +83,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 30, 2026 · Pass 324 independent study](2026-12-30/pass-324.md) | Four positive examples raised an incomplete request above its valid counterpart on a diagnostic score. Neither produced an edit. Repeated direct label checks varied with available memory. | [Training](2026-12-30/pass-324.md#training) · [Results](2026-12-30/pass-324.md#results) · [Repeatability](2026-12-30/pass-324.md#repeatability) |
 | [December 30, 2026 · Pass 325 independent study](2026-12-30/pass-325.md) | Direct assisted recall recovered on one taught edit, including both unchanged references. Sixteen extra examples improved a diagnostic score in two schedules. No schedule solved either transfer request. | [Results](2026-12-30/pass-325.md#results) · [Training](2026-12-30/pass-325.md#training) · [Diagnostic scores](2026-12-30/pass-325.md#diagnostic-scores) |
 | [December 30, 2026 · Pass 326 independent study](2026-12-30/pass-326.md) | Increasing the added examples from 16 to 64 changed none of 648 final replies. In two schedules the wrong-target control scored above the valid paraphrase. Both stayed silent. | [Results](2026-12-30/pass-326.md#results) · [Training](2026-12-30/pass-326.md#training) · [Diagnostic scores](2026-12-30/pass-326.md#diagnostic-scores) |
+| December 30, 2026 · Pass 327 worker attempts | **No score.** All three attempts reached the deadline before ranking or inference. Two verified earlier records. The third received a truncated result. | [Pass 326 records](2026-12-30/pass-326.md#reproduction) · Two checks of the same 120 historical records agreed. The 3,072 MiB memory check deferred at 1,884 MiB and passed at 3,289 MiB. |
 
 ## Reading the results
 
@@ -79,5 +91,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 - **Caller-assisted** means a driver supplied routing, comparisons, filtering or execution. Reports identify which operations it performed.
 - **Replay** means a later decision used previously recorded observations. A replay contributes no new independent examples.
 - **Blocked** means the trial produced no score. Missing measurements and timeouts stay outside accuracy totals.
+
+Begin each report with one short **Best configuration** line linking to the evidence. Give the route, key settings, comparable score with denominator and the most important control or limitation. Label repeated requests and caller assistance. If there is no score, say so.
 
 For each new comparison, record the revision, fixture and split, training recipe, inference settings, controls and denominator. Keep failures and corrections visible. Report output from the brain separately from typed or rendered responses, and distinguish a proposed action from a successful execution.

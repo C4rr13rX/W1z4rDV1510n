@@ -2,6 +2,8 @@
 
 A distributed intelligence node that learns to physically describe its environment — not by classification, but by growing structure from what it observes. CPU and RAM native. No GPUs required.
 
+[Best configurations](docs/experiments/README.md#best-configurations) · Native integration answered **216/216** held-out room questions with relation transfer on and 128 probes. A caller-assisted relay at 32 probes per step recovered **24/24** repeats of two taught edits and solved **0/12** changed requests.
+
 [Latest experiments and results](docs/experiments/README.md)
 
 ---
