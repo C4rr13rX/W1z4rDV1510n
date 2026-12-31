@@ -6,6 +6,8 @@ A distributed intelligence node that learns to physically describe its environme
 
 [Wording test](docs/experiments/2026-12-31/pass-338.md#wording-test) · Across eight taught requests and two context assignments, the assisted relay recovered **16/16** edits with exact wording and **0/16** after a short prefix. All 14 controls were rejected.
 
+[Coding accuracy check](docs/experiments/2026-12-31/pass-341.md#pass-341-correction) · On two taught requests, native autonomous inference proposed two writes but targeted the wrong files (**0/2**). The caller-assisted autonomous relay recovered **2/2** edits. No edits were executed.
+
 [Latest experiments and results](docs/experiments/README.md)
 
 ---
