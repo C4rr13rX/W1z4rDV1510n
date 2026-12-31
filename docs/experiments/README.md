@@ -8,6 +8,7 @@
 | [Python skill selection](2026-12-29/README.md#2-can-execution-feedback-improve-skill-selection) | **320/320** valid executions across 32 requests, 40 false proposals blocked | Eight preloaded functions, execution feedback, caller checks |
 | [Chained pools](2026-12-29/README.md#3-can-longer-paths-and-sparse-feedback-help) | **140/140** valid, 112/112 controls | 32 caller-directed transfers, 128 probes, conflicts isolated |
 | [Coding](2026-12-30/pass-326.md) | **24/24** repeats of two taught edits, **0/12** changed requirements | Caller-assisted autonomous relay 1 → 2 → 4, 32 probes per step |
+| [Coding recall](2026-12-31/pass-338.md#wording-test) | **16/16** taught edits across eight requests, **0/16** with a prefix, 14/14 controls rejected | Caller-assisted autonomous relay, 32 probes per step, no operation labels |
 
 ## Experiment reports
 
@@ -92,6 +93,7 @@ The reports track what the brain returned, which steps the caller supplied and w
 | [December 30, 2026 · Pass 331 recovery and pass 332 attempts](2026-12-30/pass-332.md) | Reordering one training message moved the failure from pool 4 to pool 2 for one new combination under both label assignments. All 124 paired replies stayed the same. | [Diagnostics](2026-12-30/pass-332.md#where-the-response-stopped) · [Full requests](2026-12-30/pass-332.md#full-requests) · [Worker attempts](2026-12-30/pass-332.md#pass-332-worker-attempts) |
 | [December 31, 2026 · Pass 332 recovery and pass 333 attempts](2026-12-31/pass-333.md) | The reverse test moved the second unfamiliar combination’s failure from pool 2 to pool 4. The opposite rotation left it in pool 2. Neither changed any replies. | [Diagnostics](2026-12-31/pass-333.md#where-the-response-stopped) · [Full requests](2026-12-31/pass-333.md#full-requests) · [Verification](2026-12-31/pass-333.md#verification-and-worker-window) |
 | [December 31, 2026 · Pass 333 recovery and pass 334 attempts](2026-12-31/pass-334.md) | Combining both message changes moved the failure point for each unfamiliar combination as predicted. Neither produced an answer. | [Joint test](2026-12-31/pass-334.md#did-the-changes-interfere) · [Full requests](2026-12-31/pass-334.md#full-requests) · [Worker attempts](2026-12-31/pass-334.md#pass-334-worker-attempts) |
+| [December 31, 2026 · Passes 335–338](2026-12-31/pass-338.md) | A relay retrieved all 16 taught edits across eight requests. A short prefix silenced all 16 first replies. Shared operation labels displaced stored edits. | [Wording](2026-12-31/pass-338.md#wording-test) · [Operation labels](2026-12-31/pass-338.md#shared-operation-labels) · [Worker attempts](2026-12-31/pass-338.md#verification-and-worker-attempts) |
 
 ## Reading the results
 

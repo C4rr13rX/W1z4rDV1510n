@@ -4,6 +4,8 @@ A distributed intelligence node that learns to physically describe its environme
 
 [Best configurations](docs/experiments/README.md#best-configurations) · Native integration answered **216/216** held-out room questions with relation transfer on and 128 probes. A caller-assisted relay at 32 probes per step recovered **24/24** repeats of two taught edits and solved **0/12** changed requests.
 
+[Wording test](docs/experiments/2026-12-31/pass-338.md#wording-test) · Across eight taught requests and two context assignments, the assisted relay recovered **16/16** edits with exact wording and **0/16** after a short prefix. All 14 controls were rejected.
+
 [Latest experiments and results](docs/experiments/README.md)
 
 ---
