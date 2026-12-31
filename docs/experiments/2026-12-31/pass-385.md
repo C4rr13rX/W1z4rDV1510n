@@ -50,6 +50,19 @@ The stock autonomous route used zero substitution probes on the changed request,
 
 The original query-order panel remains incomplete. One of 48 planned final calls timed out before training finished and eight were unexercised. The continuation stopped at its memory check before launching any child. No full-panel score or latency comparison is reported.
 
+## Why a lower precision threshold would admit the control
+
+**December 31 update** · In both activation modes, the request missing a target file scored higher than the complete changed requirement. These four calls are the autonomous subset of the activation comparison above. Each started from a fresh restore on revision `9617b702cf99`, used the 16-exposure neutral schedule and a 64-probe budget, and had no prior turn.
+
+| Activation | Complete request | Missing-file control |
+|---|---:|---:|
+| Read-only observation | 0.16 | 0.18 |
+| Prediction | 0.15 | 0.16 |
+
+The table shows reported atom-level binding precision. All four values fell below the 0.70 threshold. Both valid calls stayed silent, both controls were declined and the derivation counters stayed at zero. With these scores fixed, any minimum precision that admits the valid request also admits the control to the next stage. Whether either would produce an action remains untested.
+
+SHA-256 prefixes for this development comparison are `57888acc0c3d` for the plan, `64c6992b0d2c` for the probe and `5e0211220984` for the grades.
+
 ## What counted as completion?
 
 An independent caller study tested two valid histories and six adverse histories using actual syntax and behavior checks on isolated reference files. No native edit was scored in this study.
