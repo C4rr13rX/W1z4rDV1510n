@@ -1,0 +1,112 @@
+{
+  "_comment": "Experimental read-only architecture research. Grok agents replaced the previous Codex sessions.",
+  "operator_only": true,
+  "project": {
+    "name": "W1z4rD Architecture Research",
+    "repo": "C:\\Users\\Adam\\OneDrive\\Documents\\ChatGPT\\W1z4rDV1510n\\continuous-research",
+    "python": "python",
+    "push_after_gate": false
+  },
+  "goal": {
+    "statement": "Compare historical GitHub revisions of W1z4rD against current main in isolated read-only experiments. Verify earlier wins or regressions on matched fixtures before attributing them to a change.",
+    "status_command": "python -c \"from pathlib import Path; print(sorted(str(p) for p in Path.cwd().glob('*') if p.is_file()))\"",
+    "status_command_read_only": true,
+    "done_command": "python -c \"from pathlib import Path; raise SystemExit(0 if Path('STOP').is_file() else 1)\""
+  },
+  "agents": {
+    "adaptive_reasoning": true,
+    "mode": "concurrent",
+    "primary": "grok",
+    "max_concurrent": 3,
+    "isolate_worktrees": false,
+    "role_rotation": [
+      "integration",
+      "seed-loop",
+      "applications"
+    ],
+    "role_briefs": {
+      "integration": "Trace and compare direct integrate, integrate_autonomous, HTTP wrappers, typed composition, genuine unseen dialogue and executable benign code. Prove state changes or stability on isolated copies.",
+      "seed-loop": "Trace the plain-English Lord framing, Ten Commandments and two great commandments into existing decision and simulation loops. Verify grounded action selection and world-state results before claiming end-to-end behavior.",
+      "applications": "Build a caller-to-function ledger across local applications. Use Hyp3rF0cu$ on measured paired trials. Trace known callers, run safe tests, and name environment blockers and unexercised entry points."
+    },
+    "codex": {
+      "sessions": 0,
+      "max_sessions": 0,
+      "enabled": false,
+      "command": "codex.cmd",
+      "args": [
+        "exec",
+        "--json",
+        "--ephemeral",
+        "--skip-git-repo-check",
+        "--sandbox",
+        "workspace-write",
+        "-c",
+        "approval_policy=\"never\"",
+        "-"
+      ]
+    },
+    "grok": {
+      "sessions": 3,
+      "max_sessions": 3,
+      "enabled": true,
+      "command": "C:\\Users\\Adam\\.grok\\bin\\grok.exe",
+      "args": [
+        "--output-format",
+        "streaming-json",
+        "--always-approve",
+        "--no-auto-update",
+        "--model",
+        "grok-4.6",
+        "--effort",
+        "high"
+      ],
+      "session_overrides": [
+        {
+          "role": "integration",
+          "name": "integration",
+          "model": "grok-4.6",
+          "model_effort": "high"
+        },
+        {
+          "role": "seed-loop",
+          "name": "seed-loop",
+          "model": "grok-4.6",
+          "model_effort": "high"
+        },
+        {
+          "role": "applications",
+          "name": "applications",
+          "model": "grok-4.6",
+          "model_effort": "high"
+        }
+      ]
+    },
+    "provider_discovery": false,
+    "min_sessions": 3,
+    "budget": false
+  },
+  "loop": {
+    "interval_sec": 60,
+    "sprint_budget_sec": 2400,
+    "self_restart": false,
+    "workspace_coordination": true,
+    "open_dashboard_on_start": true
+  },
+  "gate": {
+    "enabled": false
+  },
+  "notify": {
+    "enabled": false
+  },
+  "behavior": {
+    "instructions": [
+      "The primary target is a frozen held-out integration benchmark across all eligible domains represented in the accumulated training material, including the Senior Software Engineer brain. Inventory the domains and freeze scoring, per-case output types and missing, conflict and unknown controls before selecting training variants. Keep native, typed and rendered results separately scored. Use the earlier room-world runs and historical version comparisons to diagnose regressions under matched conditions. Existing isolated archives/results are in %LOCALAPPDATA%/W1z4rDResearch/historical. Read existing reports before running fresh isolated benchmarks. Separate reported versus reproduced claims, exact recall versus novel outputs, and no answer versus wrong answer. Attribute authorship only with direct evidence. Never git checkout or edit the D: project.",
+      "The operator authorized testing only. Never edit any project source, checkouts, tests, configuration, git metadata or production data. Never commit, merge, push, deploy, run external services, or send production traffic. Write only results and temporary local test state in this research directory or a separate disposable workspace. Never use production brain state as a training target. No cryptanalysis, offensive security, exploitation, live finance, weapons or physical actions. Skip any function whose test would cross these boundaries and record why.",
+      "Read D:/Projects/W1z4rDV1510n/ARCHITECTURE.md first, especially sections 2 and 4.D through 4.E. Trace observed examples and output provenance. Compare raw library APIs and wrapper gates. Distinguish recall, paraphrase, new output composed from independent teachings, and abstention. Check same-state read-only behavior and use isolated training only from confirmed outcomes.",
+      "Use the local D:/Projects/Hyp3rF0cu$ library to rank candidate experiments and choose the next isolated training variant from measured controls and signed paired results, including failed trials. Record the candidate inputs, scores, recommendation, selected training change and observed result. Compare exact outputs, useful novelty, wrong answers, silence, latency, memory and state deltas. Freeze evaluation cases before training and keep held-outs out of training and candidate selection. If the library cannot make a supported recommendation, report the specific blocker. Re-run important findings independently. Do not change thresholds on production to get favorable results.",
+      "If a per-user executable such as rg is unavailable inside the worker sandbox, use PowerShell Get-ChildItem, Get-Content and Select-String or the installed Python with -B. Keep writable trial artifacts in the research workspace.",
+      "Before each pass, read the previous pass artifacts and pick an uncovered surface or a stricter contrast. Follow your assigned track, share evidence with the other two roles, and preserve machine-readable reports. Log Expected, Verified, Delta and Next with exact commands and paths. Stop when the operator places a STOP file in the research directory."
+    ]
+  }
+}
