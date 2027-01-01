@@ -1,5 +1,25 @@
 # W1z4rDV1510n
 
+Talk to a mind that grows from lived evidence, keeps what it learns, and runs on the computer in front of you.
+
+- It keeps taught lessons and says so when it does not know
+- It answered 216 of 216 held-out room questions and declined all 4 unknowns
+- It can make an exact coding edit and refuse a later bad rewrite
+- It can train itself on commercially licensed lessons
+- It can hear English as speech, with spoken symbols and exact pronunciation
+- The Wizard eye and avatar change as experience accumulates
+- The core fabric runs on CPU and RAM, with no GPU required
+
+## Buy Me A House
+
+Coffee is a receipt. A house is a reason to keep building.
+
+If this work earned a minute of your life, raise a wall: [Buy Me A House](https://c4rr13rx.github.io/buy-me-a-house/).
+
+USDC on Base: `0xb26A13E751051FcC1E4917B86e352705513C112A`
+
+---
+
 A distributed intelligence node that learns to physically describe its environment — not by classification, but by growing structure from what it observes. CPU and RAM native. No GPUs required.
 
 [Best configurations](docs/experiments/README.md#best-configurations) · Native integration answered **216/216** held-out room questions with relation transfer on and 128 probes. A caller-assisted relay at 32 probes per step recovered **24/24** repeats of two taught edits and solved **0/12** changed requests.
@@ -2948,13 +2968,3 @@ The brain and legacy substrates implement primitives that map onto the published
 - **Python**: `httpx`, `aiohttp`, `urllib3`, `pillow`, `nltk`, `requests`, `yt-dlp`, `playwright`, `psutil`.
 
 If a citation here misrepresents prior work, or attributes a mechanism this code does not actually implement, please open an issue — the goal is empirical honesty about what the substrate is and what it is *modelled after*, not appropriation of credit.
-
----
-
-## Buy Me A House
-
-Coffee fades. Foundations don't.
-
-If this work saved you time, send a brick: [Buy Me A House](https://c4rr13rx.github.io/buy-me-a-house/).
-
-USDC on Base: `0xb26A13E751051FcC1E4917B86e352705513C112A`
