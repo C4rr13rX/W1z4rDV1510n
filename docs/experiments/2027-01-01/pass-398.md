@@ -18,6 +18,8 @@ C0d3rV2 FileWriteTool executed the three relay payloads, tests passed, and the n
 
 Iris pinned current main `9617b702` and did not launch a native query this pass. Ranked discovery `live-path-prerogative-callers` held prediction B: the only production HTTP caller of `evaluate_core_prerogatives` is `h_brain_chat` (`brain_api.rs:4346`). `take_action` has zero non-test callers. Gale independently confirmed the same source gate. Native marker conversation scores remain the pass 397 panel: autonomous **2/2**, integrate **0/2**, **0** false accepts.
 
+The live isolated worker `w1z4rd_brain_server.exe` `04b7fae8` (2026-09-11) has zero refuse literals. `bin/w1z4rd_node.exe` `0d4ec6a1` (2026-11-21) contains `No.core_prerogatives` and the Lord-framing value twice. The three live `/brain/chat` turns ran on the older server binary and returned empty `char_chain` / outside-grounding.
+
 ## Applications: caller ledger and exact bytes
 
 Gale ranked the same shared handoff. ToolRegistry `executor` on Node `--check` hid the subject. `FileReadTool.path` named `roster.cjs` versus `neighbor.cjs` and repaired that neighbor false accept. `FileReadTool.content` hid CRLF.
