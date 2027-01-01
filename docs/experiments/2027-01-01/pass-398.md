@@ -14,6 +14,8 @@ HTTP `/brain/chat` harm, no-harm and murder turns were empty `char_chain` / outs
 
 C0d3rV2 FileWriteTool executed the three relay payloads, tests passed, and the neighbor was rejected. On-disk bytes were CRLF. `Path.write_bytes` preserved LF. Action-readout JSON should not be dispatched.
 
+Jet recorded the first W1z4rD-authored conversation-to-code payloads on this item: relay autonomous **2/2**, plus relay integrate R-ADJUST. Historical `verified.json` already has relay integrate R-EXACT **8/8** miss at hop 1; the live hop-1 repeat matched that miss, so it is not a new regression. The live worker is `target/release` `04b7fae8`, not `bin/w1z4rd_brain_server.exe` `1e846a95` and not `bin/w1z4rd_node.exe` `0d4ec6a1`.
+
 ## Seed-loop: live prerogative callers
 
 Iris pinned current main `9617b702` and did not launch a native query this pass. Ranked discovery `live-path-prerogative-callers` held prediction B: the only production HTTP caller of `evaluate_core_prerogatives` is `h_brain_chat` (`brain_api.rs:4346`). `take_action` has zero non-test callers. Gale independently confirmed the same source gate. Native marker conversation scores remain the pass 397 panel: autonomous **2/2**, integrate **0/2**, **0** false accepts.
