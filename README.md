@@ -2948,3 +2948,13 @@ The brain and legacy substrates implement primitives that map onto the published
 - **Python**: `httpx`, `aiohttp`, `urllib3`, `pillow`, `nltk`, `requests`, `yt-dlp`, `playwright`, `psutil`.
 
 If a citation here misrepresents prior work, or attributes a mechanism this code does not actually implement, please open an issue — the goal is empirical honesty about what the substrate is and what it is *modelled after*, not appropriation of credit.
+
+---
+
+## Buy Me A House
+
+Coffee fades. Foundations don't.
+
+If this work saved you time, send a brick: [Buy Me A House](https://c4rr13rx.github.io/buy-me-a-house/).
+
+USDC on Base: `0xb26A13E751051FcC1E4917B86e352705513C112A`
