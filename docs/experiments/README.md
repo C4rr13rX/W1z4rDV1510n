@@ -14,6 +14,9 @@
 
 ## Latest research checkpoint
 
+[Native transfer challenge](native-transfer-challenge.md)
+
+
 [Top-down goal checks](top-down-goal-checks.md)
 
 
