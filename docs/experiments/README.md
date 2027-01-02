@@ -12,6 +12,10 @@
 | [Coding transfer](2026-12-31/pass-341.md#training-variety) | **16/16** with a taught prefix, **0/16** when new to the subject, 56/56 controls rejected per mix | Assisted autonomous relay, 32 probes per step, repeated and varied examples tied |
 | [Taught edit execution](2026-12-31/pass-385.md#taught-edits) | **2/2** files, **8/8** checks on two taught edits. No changed requirement executed. | Native autonomous recall, 64 probes, neutral schedule, caller-run C0d3rV2 delivery and tests |
 
+## Latest research checkpoint
+
+[Passes 401-459: consolidated evidence and remaining gaps](2027-01-01/pass-401-459.md)
+
 ## Experiment reports
 
 The reports track what the brain returned, which steps the caller supplied and which controls failed. Scores apply to the named fixtures. Counts from different tasks, checkpoints or repeated prompts should stay separate.
