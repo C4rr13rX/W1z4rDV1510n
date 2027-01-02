@@ -8,5 +8,5 @@ Automatically summarized from the latest recorded CR status. Taught recall and h
 - top-down (goal state)        taught 0/3  transfer 0/4  declined-unknown 0/2  wrong 9  silent 0  26035ms  loss 7.159
 - hybrid, gate=typed           taught 3/3  transfer 0/4  declined-unknown 0/2  wrong 2  silent 4  16656ms  loss 3.6656
 - Measured verdict: reject.
-- Held-out coding course: {'no_response': 4}
+- Held-out coding course: {'no_response': 7}
 - English readiness, stage 0: 0/2
