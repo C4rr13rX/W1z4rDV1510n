@@ -14,6 +14,9 @@
 
 ## Latest research checkpoint
 
+[Top-down goal checks](top-down-goal-checks.md)
+
+
 [Live measured checkpoint](live-research-status.md)
 
 
