@@ -14,6 +14,9 @@
 
 ## Latest research checkpoint
 
+[Live measured checkpoint](live-research-status.md)
+
+
 [Passes 401-459: consolidated evidence and remaining gaps](2027-01-01/pass-401-459.md)
 
 ## Experiment reports
